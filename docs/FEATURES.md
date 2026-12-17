@@ -1,0 +1,106 @@
+# Feature status
+
+✅ implemented and tested · 🟡 implemented with limitations · ⏳ pending
+
+## Projects and files
+- ✅ Welcome screen, new-project wizard (official MustardOS-Grid template, resolution selection), open
+  `.muxthm`/`.zip`/folder/`.mtsproj`, recent projects
+- ✅ Save, Save As (archive or folder), Save a Copy, Export (`.muxthm`/`.zip`/folder) with verification
+- ✅ Unsaved-changes indicator and protection, crash-recovery snapshots, optional autosave (folder projects)
+- ✅ Safe import: path traversal, symlinks, size and ratio limits; wrapping folders detected and stripped
+- ✅ Unknown files, keys, comments, ordering and line endings preserved
+- 🟡 Archive projects are edited in a private working copy. Save rebuilds the archive (with a one-time `.bak`).
+- ⏳ Background-thread loading for very large archives (currently synchronous with a busy cursor; the reference
+  themes open in about 0.2–0.3 s, including a 2,277-file theme)
+
+## Preview
+- ✅ Main Menu, Explore (folders and games), Collections, History, Applications, Information, Configuration
+- ✅ Grid, carousel and list layouts; header, footer, status, wallpaper, static art, overlay; help, dialog and
+  notification
+- ✅ Edit and Preview modes, keyboard and mouse navigation, mock-data scenarios, resolution selector (resolutions only), forced
+  theme resolution, alternative switching, user display settings
+- 🟡 Fidelity limits: see PREVIEW_FIDELITY.md
+- ⏳ Gamepad input (keyboard mapping only); configurable key bindings for preview navigation
+- ⏳ Sub-screens of Configuration/Information; keyboard, passcode, charging and boot screens
+
+## Visual editing
+- ✅ Select, move, resize (handles), nudge (1/10 px), Alt+arrows resize, Shift constrain, snapping (edges,
+  centres, guides, grid, screen), rulers, draggable guides, boundaries, zoom/fit/100 %, pan
+- ✅ INI sync with a selectable target file; locked elements explain why; undo/redo of every change
+- ✅ Hide in editor, copy/paste properties between compatible elements, drag a file onto an element to
+  replace its resource
+- 🟡 Multi-selection alignment commands (snapping covers most alignment needs) ⏳
+
+## Configuration
+- ✅ Scheme Editor: all keys, typed editors, effective value, provenance, defaults, ranges, enums, override
+  / reset / set-default / open-in-file, search, "only set" filter, write-target selection
+- ✅ Raw editor: highlighting, line numbers, find/replace, section jump, live validation, error markers,
+  undoable live sync
+- 🟡 `theme.json` is read and rendered but not edited (INI edits still layer correctly above it)
+
+## Assets
+- ✅ Asset library with thumbnails, categories, resolution filter, metadata (real format detection)
+- ✅ Import with naming conventions, conversion (to PNG / 24-bit BMP), resize that always keeps the aspect ratio (scale / fit on canvas / fill), Nearest/Bilinear/Bicubic interpolation, SVG
+  rasterising
+- ✅ Image tools: flip, rotate, scale, canvas, crop, opacity; previewed until OK, then undoable
+- ✅ Rename (with role-change warning and `active.txt` update), duplicate, move, delete (usage warning),
+  batch rename
+- ✅ Font Manager (effective font per screen/area with samples), Glyph Browser (custom vs bundled),
+  Colour Editor (docked panel: colours by value, bulk replace; see 0.11), Resource Inspector, `assets.muxzip`
+  editor, `.wav` playback (QtMultimedia)
+- 🟡 Asset "dependencies": MustardOS links files by name, so dependencies are derived from naming
+  conventions, not references
+- ⏳ Reusable colour presets saved across projects (recent colours only)
+
+## Validation and packaging
+- ✅ Structure, metadata, INI syntax (device semantics), values and ranges, unknown/legacy keys, look-alike
+  characters, formats per role, fake PNG/JPEG, boot-logo bit depth, large images, case collisions,
+  alternatives, `.muxalt` / `assets.muxzip` integrity, missing previews
+- ✅ Safe fixes with a confirmation and undo (trim values, strip `#`, create `name.txt`, convert fake PNGs,
+  unwrap folders, generate previews)
+- ✅ `preview.png` generation (full size or 45 %) per resolution, without editor overlays
+- ✅ Screenshot comparison tool (overlay, difference, side-by-side, score)
+
+## Resolutions (0.10)
+- ✅ Detection on open: theme folders listed first and auto-selected (saved choice → preferred resolution if
+  present → first folder); other supported resolutions listed as *scaled from …*; shared-root themes marked
+- ✅ Resolution selector shows resolutions only (device names removed); selection persisted in editor metadata
+- ✅ Preview follows MustardOS Theme scaling (none / uniform letterbox (default) / stretch) and Background
+  scaling (native / fit / cover (default)); never distorts by default
+- ✅ Manage Resolutions: Add, Duplicate From Existing, Rename (valid names only), Remove, Switch Active,
+  Inspect Files
+- ✅ New Resolution: target, source, Copy Only / Copy and Adapt Layout, alternatives and `.muxalt` packages
+  extended, conflicts confirmed, reviewable summary with per-change checkboxes, one undo step, auto-switch
+- ✅ Layout adaptation rules calibrated on author-made 640×480 → 720×720 themes; uncertain values listed for
+  review; shared root files materialised only when they must change
+- ✅ Images: mismatches flagged (canvas badge, inspector, validation, summary), replaceable in one click; no
+  automatic resizing, cropping or stretching; Fit/Fill policy separate from interpolation
+- ✅ Copied `preview.png` marked for regeneration (validation warning, cleared on regeneration)
+- ✅ Side-by-side comparison of two resolutions with shared navigation
+- 🟡 Content-aware image adaptation is out of scope by design (edit artwork in an image editor)
+
+## Responsiveness (0.10)
+- ✅ Background task manager (QThreadPool): open/extract, scan, save (archive packing), export, validation,
+  resolution creation; progress bar with percentage or indeterminate mode, delayed display to avoid flashing,
+  coalesced updates, cancel where safe, errors reported, exclusive lock disabling only conflicting controls
+
+## Toolbar (0.10)
+- ✅ Tabler icons recoloured for dark/light themes; Open Theme, Save, Export Theme, Preview, Undo, Redo,
+  Validate Theme, Generate Preview Image; New Project in the File menu only; zoom/fit/100 % moved to the canvas
+  header next to Edit/Preview
+
+## Interface refinements (0.11)
+- ✅ Scheme Editor: readable property names (INI keys unchanged and shown in tooltips), logical ordering with
+  state sub-headers, search by name/key/description, content-sized columns with user widths remembered
+- ✅ Colour Editor docked next to the Inspector and Scheme Editor: colours grouped by value (colour-typed keys
+  only), scope (screen / all screens), highlight and jump to properties, bulk replace with confirmation, subset
+  selection, alternative-only overrides, one undo step
+- ✅ New alternative starts from the active one (active.txt) and copies only its own files; compact Manage
+  Alternatives dialog with name validation
+- ✅ Properties Inspector: compact X/Y and W/H grid (one row when wide), compact buttons
+- ✅ Mouse wheel never changes unfocused number fields, drop-downs or sliders; the panel scrolls instead
+- ✅ Scheme Editor splitter correct on first show; side panels resize freely and are restored
+- ✅ Muted steel-blue accent with consistent hover, pressed, selected, checked and focus states; dark and light
+- ✅ Icons for every menu/toolbar action, dock toggles, context menus and file types, from one registry
+- ✅ Toolbar: Manage Resolutions and Manage Alternatives replace Generate Preview Image (now in the Project menu)
+- ✅ Fixed: a pending INI-editor live sync could re-apply old text right after Undo

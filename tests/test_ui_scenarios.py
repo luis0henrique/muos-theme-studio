@@ -1,0 +1,212 @@
+"""Acceptance scenarios A-F driven through the real editor objects (headless)."""
+import zipfile
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from conftest import TEMPLATE, make_theme
+
+from mustard_studio.core.project import ThemeProject
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_modal_dialogs(monkeypatch, tmp_path):
+    """Modal boxes would block a headless run: answer them automatically."""
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QMessageBox
+    QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, str(tmp_path / "settings"))
+    QSettings.setDefaultFormat(QSettings.IniFormat)
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Discard
+                                                              if len(a) > 3 else QMessageBox.Yes))
+    for name in ("information", "warning", "critical"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.Ok))
+    from mustard_studio.ui import main_window
+    monkeypatch.setattr(main_window.MainWindow, "_offer_recovery", lambda self: None)
+    monkeypatch.setattr(main_window.MainWindow, "_confirm_discard", lambda self: True)
+
+
+def _window(qtbot):
+    from mustard_studio.ui.main_window import MainWindow
+    w = MainWindow()
+    qtbot.addWidget(w)
+    w.resize(1400, 900)
+    w.show()
+    return w
+
+
+def _idle(qtbot, w, timeout=30000):
+    """Wait until every background task has finished and its result was applied."""
+    qtbot.waitUntil(lambda: not w.tasks.tasks, timeout=timeout)
+    qtbot.wait(20)
+
+
+def _open(qtbot, w, path):
+    w.open_path(str(path))
+    _idle(qtbot, w)
+
+
+def _render(qtbot, w):
+    w.canvas._rerender()
+    qtbot.wait(10)
+
+
+def test_scenario_a_edit_existing_theme(qtbot, tmp_path):
+    src = tmp_path / "Grid.muxthm"
+    src.write_bytes(TEMPLATE.read_bytes())
+    w = _window(qtbot)
+    _open(qtbot, w, src)
+    _render(qtbot, w)
+    assert w.ctl.elements and w.explorer.model.rowCount() == 1
+    grid = next(e for e in w.ctl.elements if e.id == "grid")
+    w.ctl.select(grid)
+    old_y = grid.rect.top()
+    assert w.canvas.apply_geometry(grid, grid.rect, grid.rect.translated(0, 25))
+    _render(qtbot, w)
+    eff = w.ctl.resolver.effective("muxlaunch")[("grid", "LOCATION_Y")]
+    assert eff.value == old_y + 25 and eff.layer.path == "720x720/scheme/muxlaunch.ini"
+    assert next(e for e in w.ctl.elements if e.id == "grid").rect.top() == old_y + 25
+    from mustard_studio.core.export import export_theme
+    res = export_theme(w.ctl.project, tmp_path / "edited.muxthm")
+    assert res.verified
+    q = ThemeProject.open(res.path)
+    assert q.get_ini("720x720/scheme/muxlaunch.ini").get("grid", "LOCATION_Y") == str(int(old_y + 25))
+    w.ctl.undo.clear()
+    w.ctl.project.overlay.clear()
+    w.ctl.project._ini_dirty.clear()
+
+
+def test_scenario_b_new_theme(qtbot, tmp_path):
+    w = _window(qtbot)
+    proj = ThemeProject.create_from_template(TEMPLATE, tmp_path / "New", "New Theme", "me", "1.0")
+    w._set_project(proj)
+    _render(qtbot, w)
+    # colours
+    w.ctl.set_value("grid", "CELL_FOCUS_BACKGROUND", "FF0000", merge=False)
+    # wallpaper replacement through the asset pipeline
+    from PIL import Image
+    png = tmp_path / "wall.jpg"
+    Image.new("RGB", (800, 800), (10, 120, 200)).save(png)
+    from mustard_studio.ui.dialogs.asset_import import AssetImportDialog
+    dlg = AssetImportDialog(proj, png, w, role="wall", module="muxlaunch", resolution="720x720")
+    dlg.resize_box.setChecked(True)
+    dlg._manual = False
+    dlg._update()
+    rel, data = dlg.result_data()
+    assert rel == "720x720/image/wall/muxlaunch.png" and data.startswith(b"\x89PNG")
+    w.ctl.write_file(rel, data, "wall")
+    # layout + icon
+    w.ctl.set_value("grid", "CELL_RADIUS", "4", merge=False)
+    ico = tmp_path / "ic.png"
+    Image.new("RGBA", (64, 64), (255, 255, 255, 255)).save(ico)
+    w.ctl.write_file("glyph/muxconfig/general.png", ico.read_bytes(), "icon")
+    _render(qtbot, w)
+    assert w.ctl.resolver.wallpaper("muxlaunch") == rel
+    w.generate_preview("720x720")
+    assert proj.exists("720x720/preview.png")
+    from mustard_studio.core.export import export_theme
+    res = export_theme(proj, tmp_path / "new.muxthm")
+    assert res.verified
+    names = zipfile.ZipFile(res.path).namelist()
+    assert "720x720/image/wall/muxlaunch.png" in names and "glyph/muxconfig/general.png" in names
+    w.ctl.mark_saved()
+    proj.overlay.clear()
+    proj._ini_dirty.clear()
+
+
+def test_scenario_c_navigation(qtbot, grid_dir):
+    w = _window(qtbot)
+    w._set_project(ThemeProject.open(grid_dir))
+    _render(qtbot, w)
+    w.ctl.set_mode("preview")
+    w.canvas.setFocus()
+    qtbot.keyClick(w.canvas, Qt.Key_Right)
+    assert w.ctl.nav.index == 1
+    qtbot.keyClick(w.canvas, Qt.Key_Left)
+    qtbot.keyClick(w.canvas, Qt.Key_Return)
+    assert w.ctl.nav.screen.module == "muxplore"
+    qtbot.keyClick(w.canvas, Qt.Key_Escape)
+    assert w.ctl.nav.screen.module == "muxlaunch"
+    w.ctl.set_mode("edit")
+    _render(qtbot, w)
+    hdr = next(e for e in w.ctl.elements if e.id == "header")
+    centre = w.canvas.to_widget(hdr.rect.center())
+    qtbot.mouseClick(w.canvas, Qt.LeftButton, pos=centre.toPoint())
+    assert w.ctl.selected is not None and w.ctl.nav.screen.module == "muxlaunch"
+    qtbot.keyClick(w.canvas, Qt.Key_Right)     # in edit mode arrows nudge, not navigate
+    assert w.ctl.nav.index == 0
+
+
+def test_scenario_d_sync_and_undo(qtbot, grid_dir):
+    w = _window(qtbot)
+    w._set_project(ThemeProject.open(grid_dir))
+    _render(qtbot, w)
+    w.canvas.set_zoom(1.0)            # whole-pixel mouse moves map 1:1 to theme pixels
+    _render(qtbot, w)
+    grid = next(e for e in w.ctl.elements if e.id == "grid")
+    w.ctl.select(grid)
+    # drag with the mouse: press, move, release
+    start = QPointF(w.canvas.to_widget(grid.rect.center()).toPoint())
+    qtbot.mousePress(w.canvas, Qt.LeftButton, pos=start.toPoint())
+    w.canvas._snap_lines = []
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtCore import QEvent
+    end = start + QPointF(round(30 * w.canvas._scale_xy()[0]), 0)
+    ev = QMouseEvent(QEvent.MouseMove, end, end, Qt.NoButton, Qt.LeftButton, Qt.ControlModifier)
+    w.canvas.mouseMoveEvent(ev)
+    qtbot.mouseRelease(w.canvas, Qt.LeftButton, pos=end.toPoint())
+    doc = w.ctl.project.get_ini("720x720/scheme/muxlaunch.ini")
+    assert doc.get("grid", "LOCATION_X") == "50"
+    # edit same key in the raw editor
+    w.raw.open_file("720x720/scheme/muxlaunch.ini")
+    tab = w.raw.tabs.currentWidget()
+    tab.editor.setPlainText(tab.editor.toPlainText().replace("LOCATION_X = 50", "LOCATION_X = 70"))
+    tab.apply()
+    qtbot.wait(20)
+    _render(qtbot, w)
+    assert next(e for e in w.ctl.elements if e.id == "grid").rect.left() == 70
+    w.ctl.undo.undo()
+    qtbot.wait(20)
+    _render(qtbot, w)
+    assert next(e for e in w.ctl.elements if e.id == "grid").rect.left() == 50
+    w.ctl.undo.undo()
+    qtbot.wait(20)
+    _render(qtbot, w)
+    assert next(e for e in w.ctl.elements if e.id == "grid").rect.left() == 20
+    qtbot.wait(600)                   # longer than the raw editor's live-sync delay
+    assert w.ctl.undo.count() == 2 and w.ctl.undo.index() == 0, "a stale live-sync re-applied old text"
+    tab.load()
+    assert "LOCATION_X = 20" in tab.editor.toPlainText()
+    assert not w.ctl.project.is_modified()
+
+
+def test_scenario_e_resolutions(qtbot, grid_dir):
+    w = _window(qtbot)
+    w._set_project(ThemeProject.open(grid_dir))
+    r = w.ctl.resolver
+    assert r.choice.dim == "720x720"
+    w.ctl.set_forced_resolution("640x480")
+    assert w.ctl.resolver.choice.dim == "640x480"
+    assert w.ctl.resolver.wallpaper("muxlaunch") is None
+    w.ctl.set_forced_resolution(None)
+    w.ctl.set_value("header", "HEADER_HEIGHT", "60", file="720x720/scheme/default.ini", merge=False)
+    assert w.ctl.resolver.value("muxlaunch", "header", "HEADER_HEIGHT") == 60
+    w.ctl.set_forced_resolution("640x480")
+    assert w.ctl.resolver.value("muxlaunch", "header", "HEADER_HEIGHT") == 44
+
+
+def test_scenario_f_data_preservation(qtbot, tmp_path):
+    files = {"scheme/global.ini": "[grid]\nLOCATION_X = 1\nMY_CUSTOM_KEY = hello\n\n[custom_section]\nA=1\n",
+             "secret/notes.bin": b"\x00\xffbinary", "name.txt": "Keep"}
+    d = make_theme(tmp_path / "t", files)
+    w = _window(qtbot)
+    w._set_project(ThemeProject.open(d))
+    w.ctl.set_value("header", "HEADER_HEIGHT", "50", file="scheme/global.ini", merge=False)
+    from mustard_studio.core.export import export_theme
+    res = export_theme(w.ctl.project, tmp_path / "f.muxthm")
+    q = ThemeProject.open(res.path)
+    text = q.read_bytes("scheme/global.ini").decode()
+    assert "MY_CUSTOM_KEY = hello" in text and "[custom_section]\nA=1" in text
+    assert text.startswith("[grid]\nLOCATION_X = 1\nMY_CUSTOM_KEY = hello\n")
+    assert q.read_bytes("secret/notes.bin") == b"\x00\xffbinary"
+    w.ctl.undo.clear()
+    w.ctl.project.overlay.clear()
+    w.ctl.project._ini_dirty.clear()

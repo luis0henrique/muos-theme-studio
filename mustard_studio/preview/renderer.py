@@ -1,0 +1,1044 @@
+"""QPainter re-implementation of the MustardOS frontend layout.
+
+The renderer draws one simulated screen at the *theme* resolution chosen by
+the resolver and returns the list of editable elements with their bindings.
+Layout rules are ported from the frontend (see docs/PREVIEW_FIDELITY.md):
+
+* screen background colour/gradient, wallpaper (image.c get_wallpaper_path)
+* header: title, clock and status row overlap across the full width because
+  the header is a flex row with SPACE_BETWEEN and full-width children
+* footer: flex row of glyph + text pairs with navigation ALIGNMENT/SPACING
+* grid panel (common.c create_grid_panel / create_grid_item) and the
+  carousel rule (grid.c is_carousel_grid_mode)
+* content list item count/height maths (theme.c load_theme)
+* static artwork placement (common.c, STATIC_ALIGNMENT) and box art
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import (QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen)
+
+from ..core.resolver import ThemeResolver
+from .assets import AssetCache, FontHandle, recolour
+from .elements import Element, KeyBinding as KB
+from .screens import Navigator, Screen
+
+
+def qcolor(rgb: int, alpha: int = 255) -> QColor:
+    return QColor((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, max(0, min(255, int(alpha))))
+
+
+@dataclass
+class DeviceSettings:
+    """User-side Customisation settings that change how a theme is drawn.
+
+    Glyph sizes use the frontend convention: -2 = use the theme's [glyph]
+    value, -1 = native image size, 0 = automatic, N = N pixels.
+    """
+    glyph_size_list: int = -2
+    glyph_size_header: int = -2
+    glyph_size_footer: int = -2
+    glyph_size_grid: int = -2
+    show_clock: bool = True
+    show_network: bool = True
+    show_battery: bool = True
+    show_bluetooth: bool = False
+    show_title: bool = True
+    menu_label: bool = True
+    theme_scaling: int = 1        # 0 no scaling, 1 scale with letterbox (default), 2 stretch to screen
+    background_scale: int = 2     # wallpaper: 0 native size, 1 fit inside, 2 fill/cover (default)
+
+
+@dataclass
+class RenderOptions:
+    hidden: set[str] = field(default_factory=set)     # element ids hidden in the editor only
+    show_video_note: bool = True
+    grid_override: bool | None = None
+    device: DeviceSettings = field(default_factory=DeviceSettings)
+
+
+@dataclass
+class RenderResult:
+    elements: list[Element]
+    width: int
+    height: int
+    notes: list[str]
+    module: str
+
+
+class Renderer:
+    def __init__(self, cache: AssetCache | None = None):
+        self.cache = cache or AssetCache()
+
+    # ================================================================= helpers
+    def _v(self, sec: str, key: str, default=0):
+        return self.r.value(self.module, sec, key, default)
+
+    def _font(self, section: str | None, grid: bool = False) -> FontHandle:
+        ref = self.r.font(self.module, section, grid=grid)
+        size = self.r.font_size(self.module, section or "list", grid)
+        data = self.r.read_ref(ref) if ref else None
+        return self.cache.font(data, ref or "", size)
+
+    def _image(self, ref: str | None, size: tuple[int, int] | None = None) -> QImage | None:
+        if not ref:
+            return None
+        try:
+            data = self.r.read_ref(ref)
+        except (OSError, KeyError):
+            return None
+        return self.cache.image(data, ref, size)
+
+    @staticmethod
+    def _rounded(rect: QRectF, radius: float) -> QPainterPath:
+        path = QPainterPath()
+        r = max(0.0, min(radius, rect.width() / 2, rect.height() / 2))
+        path.addRoundedRect(rect, r, r)
+        return path
+
+    def _fill_bg(self, p: QPainter, rect: QRectF, radius: float, colour: int, alpha: int,
+                 grad_colour: int | None = None, start: int = 0, stop: int = 255, direction: int = 0) -> None:
+        if alpha <= 0:
+            return
+        path = self._rounded(rect, radius)
+        if direction in (1, 2) and grad_colour is not None:
+            if direction == 1:
+                g = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+            else:
+                g = QLinearGradient(rect.topLeft(), rect.topRight())
+            g.setColorAt(max(0.0, min(1.0, start / 255)), qcolor(colour, alpha))
+            g.setColorAt(max(0.0, min(1.0, stop / 255)), qcolor(grad_colour, alpha))
+            if start > 0:
+                g.setColorAt(0.0, qcolor(colour, alpha))
+            if stop < 255:
+                g.setColorAt(1.0, qcolor(grad_colour, alpha))
+            p.fillPath(path, QBrush(g))
+        else:
+            p.fillPath(path, qcolor(colour, alpha))
+
+    def _border(self, p: QPainter, rect: QRectF, radius: float, width: int, colour: int, alpha: int,
+                sides: int = 15) -> None:
+        if width <= 0 or alpha <= 0:
+            return
+        if sides == 15:
+            inner = rect.adjusted(width / 2, width / 2, -width / 2, -width / 2)
+            p.save()
+            p.setPen(QPen(qcolor(colour, alpha), width))
+            p.setBrush(Qt.NoBrush)
+            p.drawPath(self._rounded(inner, max(0, radius - width / 2)))
+            p.restore()
+            return
+        p.save()
+        p.setClipPath(self._rounded(rect, radius))
+        c = qcolor(colour, alpha)
+        if sides & 1:
+            p.fillRect(QRectF(rect.left(), rect.bottom() - width, rect.width(), width), c)
+        if sides & 2:
+            p.fillRect(QRectF(rect.left(), rect.top(), rect.width(), width), c)
+        if sides & 4:
+            p.fillRect(QRectF(rect.left(), rect.top(), width, rect.height()), c)
+        if sides & 8:
+            p.fillRect(QRectF(rect.right() - width, rect.top(), width, rect.height()), c)
+        p.restore()
+
+    def _shadow(self, p: QPainter, rect: QRectF, radius: float, width: int, colour: int, ox: int, oy: int,
+                opa: int = 255) -> None:
+        if width <= 0:
+            return
+        base = rect.translated(ox, oy)
+        steps = max(3, min(12, width // 2))
+        for i in range(steps):
+            t = i / steps
+            grow = width / 2 * (1 - t)
+            a = opa * (t + 1 / steps) / steps * 1.6
+            p.fillPath(self._rounded(base.adjusted(-grow, -grow, grow, grow), radius + grow), qcolor(colour, min(255, a)))
+
+    def _draw_image(self, p: QPainter, img: QImage, rect: QRectF, opa: int = 255,
+                    recolor: int = 0, recolor_opa: int = 0, radius: float = 0) -> None:
+        if img is None or img.isNull() or opa <= 0:
+            return
+        if recolor_opa > 0:
+            img = recolour(img, recolor, recolor_opa)
+        p.save()
+        p.setOpacity(p.opacity() * opa / 255)
+        if radius > 0:
+            p.setClipPath(self._rounded(rect, radius))
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        p.drawImage(rect, img)
+        p.restore()
+
+    def _text(self, p: QPainter, font: FontHandle, rect: QRectF, text: str, colour: int, alpha: int,
+              align: int = 1, mode: str = "dot", valign: str = "center", line_space: int = 0) -> QRectF:
+        """Draw text inside rect. align: 0/1 left, 2 centre, 3 right. Returns the text bounds."""
+        if alpha <= 0 or not text:
+            return QRectF()
+        if mode == "wrap":
+            lines = font.wrap(text, max(1.0, rect.width()))
+        else:
+            lines = [font.elide(text, rect.width()) if mode == "dot" else text]
+        lh = font.line_height + line_space
+        total = lh * len(lines) - line_space
+        if valign == "center":
+            y = rect.top() + (rect.height() - total) / 2
+        elif valign == "bottom":
+            y = rect.bottom() - total
+        else:
+            y = rect.top()
+        col = qcolor(colour, alpha)
+        bounds = QRectF()
+        for line in lines:
+            w = font.width(line)
+            if align == 2:
+                x = rect.left() + (rect.width() - w) / 2
+            elif align == 3:
+                x = rect.right() - w
+            else:
+                x = rect.left()
+            font.draw(p, round(x), round(y), line, col)
+            bounds = bounds.united(QRectF(x, y, w, font.line_height))
+            y += lh
+        return bounds
+
+    def _glyph_target(self, runtime: int, section_key: str, auto_px: int) -> int:
+        """resolve_glyph_size(): -1 native, otherwise pixels."""
+        size = self._v("glyph", section_key, 0) if runtime == -2 else runtime
+        if size < 0:
+            return -1
+        return auto_px if size == 0 else size
+
+    def _sized_glyph(self, ref: str | None, target: int) -> QImage | None:
+        """Load a glyph scaled like apply_glyph_scale() (fit inside target x target)."""
+        if not ref:
+            return None
+        is_svg = ref.lower().endswith(".svg")
+        img = self._image(ref, (target, target) if (is_svg and target > 0) else None)
+        if img is None or img.isNull():
+            return None
+        if target > 0 and not is_svg:
+            img = img.scaled(target, target, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        return img
+
+    def wallpaper_rect(self, iw: int, ih: int, W: int, H: int) -> QRectF:
+        """load_wallpaper(): centred; zoom by Background Scaling (0 none, 1 fit, 2 fill). Never distorted."""
+        mode = self.opts.device.background_scale
+        if mode in (1, 2) and iw > 0 and ih > 0:
+            wr, hr = W / iw, H / ih
+            z = max(wr, hr) if mode == 2 else min(wr, hr)
+        else:
+            z = 1.0
+        w, h = iw * z, ih * z
+        return QRectF((W - w) / 2, (H - h) / 2, w, h)
+
+    def _add(self, el: Element) -> Element:
+        el.z = len(self.elements)
+        self.elements.append(el)
+        return el
+
+    # ================================================================= render
+    def render(self, p: QPainter | None, resolver: ThemeResolver, nav: Navigator,
+               options: RenderOptions | None = None) -> RenderResult:
+        """Render to p (may be None to only compute elements)."""
+        self.r = resolver
+        self.opts = options or RenderOptions()
+        screen = nav.screen
+        self.module = screen.module
+        self.elements: list[Element] = []
+        self.notes: list[str] = []
+        W, H = resolver.width, resolver.height
+        own_image = None
+        if p is None:
+            own_image = QImage(1, 1, QImage.Format_ARGB32_Premultiplied)
+            p = QPainter(own_image)
+            p.setClipRect(QRectF(0, 0, 0, 0))
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setClipRect(QRectF(0, 0, W, H))
+        self._render_screen(p, screen, nav, W, H)
+        p.restore()
+        if own_image is not None:
+            p.end()
+        return RenderResult(self.elements, W, H, self.notes, self.module)
+
+    def _hidden(self, el_id: str) -> bool:
+        return el_id in self.opts.hidden
+
+    def _render_screen(self, p: QPainter, screen: Screen, nav: Navigator, W: int, H: int) -> None:
+        v = self._v
+        item = nav.focused_item()
+        element_name = item.glyph if item else "default"
+        hh, fh = v("header", "HEADER_HEIGHT", 42), v("footer", "FOOTER_HEIGHT", 42)
+
+        # ---- screen background
+        bg = self._add(Element("background", "Screen background", "background", QRectF(0, 0, W, H),
+                               props=[("background", k) for k in (
+                                   "BACKGROUND", "BACKGROUND_ALPHA", "BACKGROUND_GRADIENT_COLOR",
+                                   "BACKGROUND_GRADIENT_START", "BACKGROUND_GRADIENT_STOP",
+                                   "BACKGROUND_GRADIENT_DIRECTION")]))
+        bg.selectable = False
+        p.fillRect(QRectF(0, 0, W, H), Qt.black)
+        if not self._hidden("background"):
+            self._fill_bg(p, QRectF(0, 0, W, H), 0, v("background", "BACKGROUND"), v("background", "BACKGROUND_ALPHA"),
+                          v("background", "BACKGROUND_GRADIENT_COLOR"), v("background", "BACKGROUND_GRADIENT_START"),
+                          v("background", "BACKGROUND_GRADIENT_STOP"), v("background", "BACKGROUND_GRADIENT_DIRECTION"))
+
+        static_align = v("misc", "STATIC_ALIGNMENT", 255)
+        static_ref = self.r.static_image(self.module, element_name) if item else None
+
+        def draw_static():
+            if static_ref:
+                self._render_static(p, static_ref, static_align, hh, fh, W, H, element_name)
+
+        # ---- wallpaper (and static art when it is sent to the very back)
+        wall_ref = self.r.wallpaper(self.module, element_name)
+        video = self.r.video_wallpaper(self.module)
+        wall_target = (f"{self.r.choice.folder}/image/wall/{self.module}.png" if self.r.choice.folder
+                       else f"image/wall/{self.module}.png")
+        wall = self._add(Element("wallpaper", "Wallpaper", "wallpaper", QRectF(0, 0, W, H), asset_ref=wall_ref,
+                                 asset_role="wall", asset_target=wall_target,
+                                 note=("Static wallpaper. " + (f"A video wallpaper ({video}) also exists; it plays "
+                                                              "only when the user enables Video Wallpaper."
+                                                              if video else "")).strip()))
+        wall.selectable = False
+        if wall_ref:
+            img = self._image(wall_ref, (W, H) if wall_ref.lower().endswith(".svg") else None)
+            if img is not None and not img.isNull():
+                rect = self.wallpaper_rect(img.width(), img.height(), W, H)
+                if (img.width(), img.height()) != (W, H):
+                    mode = {0: "shown at native size", 1: "scaled to fit", 2: "scaled to fill (edges cropped)"}[
+                        self.opts.device.background_scale if self.opts.device.background_scale in (0, 1, 2) else 2]
+                    wall.warning = (f"Wallpaper is {img.width()}\u00d7{img.height()} but the screen is {W}\u00d7{H}: "
+                                    f"MustardOS centres it and keeps its aspect ratio ({mode}, per the user's "
+                                    "Background Scaling setting). Replace it with an image made for this resolution.")
+                    wall.image_rect = rect
+                if not self._hidden("wallpaper"):
+                    p.save()
+                    p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+                    p.drawImage(rect, img)
+                    p.restore()
+        if static_align == 3:
+            draw_static()
+
+        grid_enabled = v("grid", "COLUMN_COUNT") > 0 and v("grid", "ROW_COUNT") > 0
+        if self.opts.grid_override is not None:
+            grid_enabled = self.opts.grid_override
+        use_grid = grid_enabled and screen.grid_capable and bool(screen.items)
+
+        if use_grid:
+            self._render_grid(p, screen, nav, W, H)
+        else:
+            self._render_list(p, screen, nav, W, H, hh, fh)
+
+        # box art / static artwork in creation order (between content and header)
+        if static_align not in (0, 1, 2, 3, 4):
+            draw_static()
+        elif not use_grid and screen.box_art and item and item.kind == "rom":
+            self._render_box_art(p, hh, fh, W, H)
+
+        self._render_header(p, screen, nav, W, hh)
+        self._render_footer(p, screen, W, H, fh)
+        if static_align in (0, 1, 2, 4):
+            draw_static()
+        if use_grid and self.opts.device.menu_label:
+            self._render_current_label(p, screen, nav, W, H)
+        overlay = self.r.overlay_image(self.module) if v("misc", "IMAGE_OVERLAY") else None
+        if overlay and not self._hidden("overlay"):
+            img = self._image(overlay, (W, H))
+            if img is not None:
+                p.drawImage(QRectF(0, 0, W, H), img)
+        if nav.overlay:
+            self._render_overlay(p, nav, W, H)
+        if video:
+            self.notes.append("This screen has a video wallpaper; the preview shows the static fallback.")
+        if not static_ref and static_align in (0, 1, 2, 3, 4) and self.module == "muxlaunch":
+            pass
+
+    # ================================================================ header
+    def _render_header(self, p: QPainter, screen: Screen, nav: Navigator, W: int, hh: int) -> None:
+        v = self._v
+        rect = QRectF(0, 0, W, hh)
+        el = self._add(Element("header", "Header", "header", rect,
+                               h=[KB("header", "HEADER_HEIGHT")],
+                               props=[("header", k) for k in ("HEADER_HEIGHT", "HEADER_BACKGROUND",
+                                                               "HEADER_BACKGROUND_ALPHA")]))
+        if self._hidden("header"):
+            return
+        p.save()
+        p.setClipRect(rect, Qt.IntersectClip)
+        self._render_header_content(p, screen, nav, W, hh, rect)
+        p.restore()
+
+    def _render_header_content(self, p: QPainter, screen: Screen, nav: Navigator, W: int, hh: int,
+                               rect: QRectF) -> None:
+        v = self._v
+        dev = self.opts.device
+        self._fill_bg(p, rect, 0, v("header", "HEADER_BACKGROUND"), v("header", "HEADER_BACKGROUND_ALPHA"))
+        font = self._font("header")
+        pad_top, pad_bot = v("font", "FONT_HEADER_PAD_TOP") * 2, v("font", "FONT_HEADER_PAD_BOTTOM") * 2
+        line_box = QRectF(0, (hh - (font.line_height + pad_top + pad_bot)) / 2 + pad_top, W, font.line_height)
+
+        # title (full width, padded, aligned by HEADER_TEXT_ALIGN)
+        pl, pr = v("header", "PADDING_LEFT"), v("header", "PADDING_RIGHT")
+        title_rect = QRectF(pl, line_box.top(), W - pl - pr, line_box.height())
+        if not self._hidden("header.title") and dev.show_title:
+            tb = self._text(p, font, title_rect, screen.title, v("header", "HEADER_TEXT"),
+                            v("header", "HEADER_TEXT_ALPHA"), align=max(1, v("header", "HEADER_TEXT_ALIGN")))
+        else:
+            tb = QRectF()
+        self._add(Element("header.title", "Header title", "text", tb if not tb.isNull() else title_rect,
+                          x=[KB("header", "PADDING_LEFT")] if v("header", "HEADER_TEXT_ALIGN") in (0, 1) else [],
+                          props=[("header", k) for k in ("HEADER_TEXT", "HEADER_TEXT_ALPHA", "HEADER_TEXT_ALIGN",
+                                                          "PADDING_LEFT", "PADDING_RIGHT")]
+                          + [("font", "FONT_HEADER_PAD_TOP"), ("font", "FONT_HEADER_PAD_BOTTOM"),
+                             ("font", "FONT_HEADER_SIZE")],
+                          note="Title position follows HEADER_TEXT_ALIGN and the header paddings.", group="header"))
+
+        # status icons (flex row aligned by [status] ALIGN)
+        self._render_status(p, nav, W, hh, font)
+
+        # clock
+        dl, dr = v("date", "PADDING_LEFT"), v("date", "PADDING_RIGHT")
+        if v("date", "DATETIME_STATUS_POSITION", -1) < 0 and not self._hidden("header.clock") and dev.show_clock:
+            clock_rect = QRectF(dl, line_box.top(), W - dl - dr, line_box.height())
+            cb = self._text(p, font, clock_rect, nav.status.time_text, v("date", "DATETIME_TEXT"),
+                            v("date", "DATETIME_ALPHA"), align=max(1, v("date", "DATETIME_ALIGN")))
+            self._add(Element("header.clock", "Clock", "text", cb if not cb.isNull() else clock_rect,
+                              x=[KB("date", "PADDING_LEFT")] if v("date", "DATETIME_ALIGN") in (0, 1) else
+                              ([KB("date", "PADDING_RIGHT", -1)] if v("date", "DATETIME_ALIGN") == 3 else []),
+                              props=[("date", k) for k in ("DATETIME_TEXT", "DATETIME_ALPHA", "DATETIME_ALIGN",
+                                                            "PADDING_LEFT", "PADDING_RIGHT")],
+                              group="header"))
+
+    def _render_status(self, p: QPainter, nav: Navigator, W: int, hh: int, font: FontHandle) -> None:
+        v = self._v
+        st = nav.status
+        dev = self.opts.device
+        icons: list[tuple[str, int, int]] = []    # (glyph name, colour, alpha)
+        if dev.show_bluetooth:
+            icons.append(("bluetooth_active" if st.bluetooth else "bluetooth_normal",
+                          v("bluetooth", "BLUETOOTH_ACTIVE" if st.bluetooth else "BLUETOOTH_NORMAL"),
+                          v("bluetooth", "BLUETOOTH_ACTIVE_ALPHA" if st.bluetooth else "BLUETOOTH_NORMAL_ALPHA")))
+        if dev.show_network:
+            icons.append(("network_active" if st.network else "network_normal",
+                          v("network", "NETWORK_ACTIVE" if st.network else "NETWORK_NORMAL"),
+                          v("network", "NETWORK_ACTIVE_ALPHA" if st.network else "NETWORK_NORMAL_ALPHA")))
+        level = max(0, min(100, round(st.battery / 10) * 10))
+        bname = f"capacity_charging_{level}" if st.charging else f"capacity_{level}"
+        if st.charging:
+            bcol, balpha = v("battery", "BATTERY_ACTIVE"), v("battery", "BATTERY_ACTIVE_ALPHA")
+        elif st.battery <= 20:
+            bcol, balpha = v("battery", "BATTERY_LOW"), v("battery", "BATTERY_LOW_ALPHA")
+        else:
+            bcol, balpha = v("battery", "BATTERY_NORMAL"), v("battery", "BATTERY_NORMAL_ALPHA")
+        if dev.show_battery:
+            icons.append((bname, bcol, balpha))
+        item_h = self.list_metrics(self.r.width, self.r.height, hh, 0)["item_h"]
+        target = self._glyph_target(dev.glyph_size_header, "HEADER", int(item_h * 3 / 4))
+        imgs = []
+        for name, col, alpha in icons:
+            ref = self.r.glyph_icon("header", name)
+            imgs.append((ref, self._sized_glyph(ref, target), col, alpha))
+        widths = [(6 + (img.width() if img is not None else 0)) for _, img, _, _ in imgs]
+        pl, pr = v("status", "PADDING_LEFT"), v("status", "PADDING_RIGHT")
+        avail = W - pl - pr
+        total = sum(widths)
+        align = v("status", "ALIGN", 1)
+        n = len(widths)
+        gap = 0.0
+        if align == 1:
+            x = pl + avail - total
+        elif align == 2:
+            x = pl + (avail - total) / 2
+        elif align == 3:
+            gap = (avail - total) / (n + 1)
+            x = pl + gap
+        elif align == 4:
+            gap = (avail - total) / n
+            x = pl + gap / 2
+        elif align == 5:
+            gap = (avail - total) / max(1, n - 1)
+            x = pl
+        else:
+            x = pl
+        icon_pad = v("font", "FONT_HEADER_ICON_PAD_TOP") * 2 - v("font", "FONT_HEADER_ICON_PAD_BOTTOM") * 2
+        bounds = QRectF()
+        for (ref, img, col, alpha), w in zip(imgs, widths):
+            if img is not None and not self._hidden("header.status"):
+                r = QRectF(x + 6, (hh - img.height()) / 2 + icon_pad / 2, img.width(), img.height())
+                self._draw_image(p, img, r, 255, col, alpha)
+                bounds = bounds.united(r)
+            x += w + gap
+        self._add(Element("header.status", "Status icons", "status", bounds if not bounds.isNull() else
+                          QRectF(W - 80, 0, 80, hh),
+                          x=([KB("status", "PADDING_RIGHT", -1)] if align == 1 else
+                             [KB("status", "PADDING_LEFT")] if align == 0 else []),
+                          props=[("status", "ALIGN"), ("status", "PADDING_LEFT"), ("status", "PADDING_RIGHT"),
+                                 ("battery", "BATTERY_NORMAL"), ("network", "NETWORK_ACTIVE"),
+                                 ("network", "NETWORK_NORMAL"), ("glyph", "HEADER")],
+                          asset_ref=imgs[-1][0] if imgs else None, asset_role="glyph",
+                          asset_target=f"glyph/header/{icons[-1][0]}.png" if icons else "", group="header"))
+
+    # ================================================================ footer
+    def _render_footer(self, p: QPainter, screen: Screen, W: int, H: int, fh: int) -> None:
+        v = self._v
+        rect = QRectF(0, H - fh, W, fh)
+        self._add(Element("footer", "Footer", "footer", rect, h=[KB("footer", "FOOTER_HEIGHT")],
+                          props=[("footer", k) for k in ("FOOTER_HEIGHT", "FOOTER_BACKGROUND",
+                                                          "FOOTER_BACKGROUND_ALPHA", "FOOTER_TEXT")]
+                          + [("navigation", "ALIGNMENT"), ("navigation", "SPACING")]))
+        if self._hidden("footer"):
+            return
+        p.save()
+        p.setClipRect(rect, Qt.IntersectClip)
+        self._render_footer_content(p, screen, W, H, fh, rect)
+        p.restore()
+
+    def _render_footer_content(self, p: QPainter, screen: Screen, W: int, H: int, fh: int, rect: QRectF) -> None:
+        v = self._v
+        self._fill_bg(p, rect, 0, v("footer", "FOOTER_BACKGROUND"), v("footer", "FOOTER_BACKGROUND_ALPHA"))
+        font = self._font("footer")
+        spacing = v("navigation", "SPACING")
+        target = self._glyph_target(self.opts.device.glyph_size_footer, "FOOTER", int(fh * 3 / 4))
+        parts = []   # (kind, width, payload)
+        for glyph, text in screen.footer:
+            nav_key = f"NAV_{glyph.upper()}"
+            galpha = v("navigation", f"{nav_key}_GLYPH_ALPHA", 255)
+            ref = self.r.glyph_icon("footer", glyph)
+            img = self._sized_glyph(ref, target) if galpha > 0 else None
+            gw = (spacing + (img.width() if img is not None else 0) + 6) if galpha > 0 else 0
+            parts.append(("glyph", gw, (img, nav_key, glyph, ref)))
+            talpha = v("navigation", f"{nav_key}_TEXT_ALPHA", 255)
+            tw = (font.width(text) + spacing) if talpha > 0 else 0
+            parts.append(("text", tw, (text, nav_key)))
+        total = sum(w for _, w, _ in parts)
+        align = v("navigation", "ALIGNMENT", 0)
+        n = len(parts)
+        gap = 0.0
+        if align == 1:
+            x = (W - total) / 2
+        elif align == 2:
+            x = W - 12 - total
+        elif align == 3:
+            gap = (W - total) / max(n, 1)
+            x = gap / 2
+        elif align == 4:
+            gap = (W - total) / max(n - 1, 1)
+            x = 0
+        elif align == 5:
+            gap = (W - total) / (n + 1)
+            x = gap
+        else:
+            x = 12
+        pt, pb = v("font", "FONT_FOOTER_PAD_TOP") * 2, v("font", "FONT_FOOTER_PAD_BOTTOM") * 2
+        ipt, ipb = v("font", "FONT_FOOTER_ICON_PAD_TOP") * 2, v("font", "FONT_FOOTER_ICON_PAD_BOTTOM") * 2
+        bounds = QRectF()
+        for kind, w, payload in parts:
+            if kind == "glyph":
+                img, nav_key, glyph, ref = payload
+                if img is not None:
+                    r = QRectF(x + spacing, rect.top() + (fh - img.height() - ipt - ipb) / 2 + ipt,
+                               img.width(), img.height())
+                    self._draw_image(p, img, r, v("navigation", f"{nav_key}_GLYPH_ALPHA", 255),
+                                     v("navigation", f"{nav_key}_GLYPH", 0),
+                                     v("navigation", f"{nav_key}_GLYPH_RECOLOUR_ALPHA", 255))
+                    bounds = bounds.united(r)
+            else:
+                text, nav_key = payload
+                tr_ = QRectF(x, rect.top() + (fh - font.line_height - pt - pb) / 2 + pt, w, font.line_height)
+                b = self._text(p, font, tr_, text, v("navigation", f"{nav_key}_TEXT", 0xFFFFFF),
+                               v("navigation", f"{nav_key}_TEXT_ALPHA", 255), align=1, mode="clip")
+                bounds = bounds.united(b)
+            x += w + gap
+        first = screen.footer[0][0].upper() if screen.footer else "A"
+        self._add(Element("footer.nav", "Navigation hints", "nav", bounds if not bounds.isNull() else rect,
+                          props=[("navigation", "ALIGNMENT"), ("navigation", "SPACING"),
+                                 ("navigation", f"NAV_{first}_GLYPH"), ("navigation", f"NAV_{first}_GLYPH_ALPHA"),
+                                 ("navigation", f"NAV_{first}_GLYPH_RECOLOUR_ALPHA"),
+                                 ("navigation", f"NAV_{first}_TEXT"), ("navigation", f"NAV_{first}_TEXT_ALPHA"),
+                                 ("glyph", "FOOTER"), ("font", "FONT_FOOTER_PAD_TOP")],
+                          asset_ref=parts[0][2][3] if parts else None, asset_role="glyph",
+                          asset_target=f"glyph/footer/{screen.footer[0][0]}.png" if screen.footer else "",
+                          note="Footer hints are laid out by [navigation] ALIGNMENT; individual hints are not "
+                               "positioned by the theme.", group="footer"))
+
+    # ================================================================== grid
+    def _grid_geometry(self, cols: int, rows: int):
+        v = self._v
+        cw, rh = v("grid", "COLUMN_WIDTH"), v("grid", "ROW_HEIGHT")
+        cpad, rpad = v("grid", "COLUMN_PADDING"), v("grid", "ROW_PADDING")
+        width = cols * cw if cw else 0
+        height = rows * rh if rh else 0
+        if v("grid", "ALIGNMENT") == 0:
+            x, y = v("grid", "LOCATION_X"), v("grid", "LOCATION_Y")
+        else:
+            x, y = self._align_rect(v("grid", "ALIGNMENT"), width, height, v("grid", "ALIGNMENT_X_OFFSET"),
+                                    v("grid", "ALIGNMENT_Y_OFFSET"))
+        return QRectF(x, y, width, height), cw, rh, cpad, rpad
+
+    def _align_rect(self, align: int, w: float, h: float, ox: float, oy: float) -> tuple[float, float]:
+        W, H = self.r.width, self.r.height
+        hx = {1: 0, 4: 0, 7: 0, 2: (W - w) / 2, 5: (W - w) / 2, 9: (W - w) / 2,
+              3: W - w, 6: W - w, 8: W - w}.get(align, 0)
+        vy = {1: 0, 2: 0, 3: 0, 7: (H - h) / 2, 8: (H - h) / 2, 9: (H - h) / 2,
+              4: H - h, 5: H - h, 6: H - h}.get(align, 0)
+        return hx + ox, vy + oy
+
+    def _render_grid(self, p: QPainter, screen: Screen, nav: Navigator, W: int, H: int) -> None:
+        v = self._v
+        items = screen.items
+        cols, rows = v("grid", "COLUMN_COUNT"), v("grid", "ROW_COUNT")
+        n = len(items)
+        carousel_count = max(cols, rows)
+        carousel = (rows == 1 or cols == 1) and carousel_count > 2 and carousel_count % 2 == 1
+        panel, cw, rh, cpad, rpad = self._grid_geometry(cols, rows)
+        moves_by_location = v("grid", "ALIGNMENT") == 0
+        grid_el = self._add(Element(
+            "grid", "Grid panel", "grid", panel,
+            x=[KB("grid", "LOCATION_X")] if moves_by_location else [KB("grid", "ALIGNMENT_X_OFFSET")],
+            y=[KB("grid", "LOCATION_Y")] if moves_by_location else [KB("grid", "ALIGNMENT_Y_OFFSET")],
+            w=[KB("grid", "COLUMN_WIDTH", 1 / max(cols, 1))], h=[KB("grid", "ROW_HEIGHT", 1 / max(rows, 1))],
+            props=[("grid", k) for k in ("COLUMN_COUNT", "ROW_COUNT", "COLUMN_WIDTH", "ROW_HEIGHT",
+                                          "COLUMN_PADDING", "ROW_PADDING", "LOCATION_X", "LOCATION_Y", "ALIGNMENT",
+                                          "BACKGROUND", "BACKGROUND_ALPHA", "NAVIGATION_TYPE")],
+            note=("Carousel mode: one row/column with an odd count > 2. " if carousel else "")
+            + "Resizing the panel changes COLUMN_WIDTH / ROW_HEIGHT."))
+        if not self._hidden("grid"):
+            self._fill_bg(p, panel, 0, v("grid", "BACKGROUND"), v("grid", "BACKGROUND_ALPHA"))
+        cur = nav.index
+        if carousel:
+            slots = []
+            for i in range(carousel_count):
+                idx = (cur + i - carousel_count // 2) % n
+                col = 0 if cols == 1 else i
+                row = 0 if rows == 1 else i
+                slots.append((idx, col, row, i == carousel_count // 2, abs(i - carousel_count // 2)))
+        else:
+            cur_row = cur // max(cols, 1)
+            max_start = max(0, (n - 1) // cols - rows + 1)
+            start_row = min(max(0, cur_row - rows + 1), max_start)
+            slots = []
+            for k in range(cols * rows):
+                idx = start_row * cols + k
+                if idx >= n:
+                    break
+                slots.append((idx, k % cols, k // cols, idx == cur, 0))
+        fade = v("grid", "CAROUSEL_FADE")
+        panel_font = self._font("panel", grid=True)
+        first_cell = True
+        for idx, col, row, focused, distance in slots:
+            it = items[idx]
+            cell_w, cell_h = v("grid", "CELL_WIDTH"), v("grid", "CELL_HEIGHT")
+            track_x = panel.left() + col * (cw + cpad)
+            track_y = panel.top() + row * (rh + rpad)
+            calign, ralign = v("grid", "CELL_COLUMN_ALIGN", 1), v("grid", "CELL_ROW_ALIGN", 1)
+            cx = track_x + {0: 0, 2: cw - cell_w}.get(calign, (cw - cell_w) / 2)
+            cy = track_y + {0: 0, 2: rh - cell_h}.get(ralign, (rh - cell_h) / 2)
+            cell = QRectF(cx, cy, cell_w, cell_h)
+            el_id = f"grid.cell.{it.glyph or idx}"
+            img_ref, foc_ref = self._grid_item_images(screen, it)
+            target = (f"{self.r.choice.folder + '/' if self.r.choice.folder else ''}image/grid/"
+                      f"{self.module}/{it.glyph}.png") if screen.module == "muxlaunch" else ""
+            self._add(Element(el_id, f"Grid cell: {it.short or it.label}", "cell", cell,
+                              w=[KB("grid", "CELL_WIDTH")], h=[KB("grid", "CELL_HEIGHT")],
+                              props=[("grid", k) for k in (
+                                  "CELL_WIDTH", "CELL_HEIGHT", "CELL_RADIUS", "CELL_BORDER_WIDTH",
+                                  "CELL_IMAGE_PADDING_TOP", "CELL_TEXT_PADDING_BOTTOM", "CELL_TEXT_PADDING_SIDE",
+                                  "CELL_SHADOW", "CELL_SHADOW_WIDTH")]
+                              + [("grid", f"CELL_{s}_{k}") for s in (("FOCUS",) if focused else ("DEFAULT",))
+                                 for k in ("BACKGROUND", "BACKGROUND_ALPHA", "BACKGROUND_GRADIENT_COLOR",
+                                           "BACKGROUND_GRADIENT_DIRECTION", "BORDER", "BORDER_ALPHA", "TEXT",
+                                           "TEXT_ALPHA", "IMAGE_ALPHA", "IMAGE_RECOLOUR", "IMAGE_RECOLOUR_ALPHA")],
+                              asset_ref=(foc_ref if focused else img_ref), asset_role="grid", asset_target=target,
+                              note="All cells share CELL_WIDTH/HEIGHT; dragging a cell edge resizes every cell.",
+                              group="grid"))
+            if self._hidden(el_id) or self._hidden("grid"):
+                continue
+            opacity = 1.0
+            if carousel and not focused and fade > 0:
+                opacity = max(0, 100 - fade * distance) / 100
+            p.save()
+            p.setOpacity(opacity)
+            self._draw_cell(p, cell, it, focused, img_ref, foc_ref, panel_font)
+            p.restore()
+            first_cell = False
+
+    def _grid_item_images(self, screen: Screen, it) -> tuple[str | None, str | None]:
+        if screen.module == "muxlaunch" or not screen.catalogue:
+            return self.r.grid_images(screen.module, it.glyph)
+        if screen.catalogue == "Application":
+            img = self.r.catalogue_image("Application", it.catalogue or "app")
+            foc = self.r.catalogue_image("Application", f"{it.catalogue}_focused", fallback="default_focused")
+            return img, foc or img
+        img = self.r.catalogue_image(screen.catalogue, it.catalogue or it.label)
+        foc = self.r.catalogue_image(screen.catalogue, f"{it.catalogue or it.label}_focused",
+                                     fallback="default_focused")
+        if img is None:
+            img = self.r.glyph_icon(screen.module, it.glyph)
+        return img, foc or img
+
+    def _draw_cell(self, p: QPainter, cell: QRectF, it, focused: bool, img_ref, foc_ref,
+                   font: FontHandle) -> None:
+        v = self._v
+        st = "FOCUS" if focused else "DEFAULT"
+        radius = v("grid", "CELL_RADIUS")
+        self._shadow(p, cell, radius, v("grid", "CELL_SHADOW_WIDTH"), v("grid", "CELL_SHADOW"),
+                     v("grid", "CELL_SHADOW_X_OFFSET"), v("grid", "CELL_SHADOW_Y_OFFSET"))
+        self._fill_bg(p, cell, radius, v("grid", f"CELL_{st}_BACKGROUND"), v("grid", f"CELL_{st}_BACKGROUND_ALPHA"),
+                      v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_COLOR"),
+                      v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_START"),
+                      v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_STOP"),
+                      v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_DIRECTION"))
+        self._border(p, cell, radius, v("grid", "CELL_BORDER_WIDTH"), v("grid", f"CELL_{st}_BORDER"),
+                     v("grid", f"CELL_{st}_BORDER_ALPHA"))
+        named = v("grid", "CELL_DEFAULT_TEXT_ALPHA") != 0 or v("grid", "CELL_FOCUS_TEXT_ALPHA") != 0
+        rt = self.opts.device.glyph_size_grid
+        gsize = v("glyph", "GRID") if rt == -2 else rt
+        if gsize > 0:
+            box = (gsize, gsize)
+        elif gsize == 0:
+            box = (int(cell.width() * 3 / 4), int(cell.height() * 3 / 4))
+        else:
+            box = None
+        pad_top = v("grid", "CELL_IMAGE_PADDING_TOP")
+        refs = [img_ref] + ([foc_ref] if focused and foc_ref and foc_ref != img_ref else [])
+        for i, ref in enumerate(refs):
+            if not ref:
+                continue
+            is_svg = ref.lower().endswith(".svg")
+            img = self._image(ref, box if (is_svg and box) else None)
+            if img is None or img.isNull():
+                continue
+            nat_w, nat_h = img.width(), img.height()
+            if not is_svg and box:
+                scale = min(box[0] / nat_w, box[1] / nat_h)
+            else:
+                scale = 1.0
+            if named:
+                nat = QRectF(cell.left() + (cell.width() - nat_w) / 2, cell.top() + pad_top, nat_w, nat_h)
+            else:
+                nat = QRectF(cell.left() + (cell.width() - nat_w) / 2, cell.top() + (cell.height() - nat_h) / 2 + pad_top,
+                             nat_w, nat_h)
+            c = nat.center()
+            rect = QRectF(c.x() - nat_w * scale / 2, c.y() - nat_h * scale / 2, nat_w * scale, nat_h * scale)
+            p.save()
+            p.setClipPath(self._rounded(cell, radius))
+            self._draw_image(p, img, rect, v("grid", f"CELL_{st}_IMAGE_ALPHA", 255),
+                             v("grid", f"CELL_{st}_IMAGE_RECOLOUR"), v("grid", f"CELL_{st}_IMAGE_RECOLOUR_ALPHA"))
+            p.restore()
+        if named:
+            side = v("grid", "CELL_TEXT_PADDING_SIDE")
+            bottom = v("grid", "CELL_TEXT_PADDING_BOTTOM")
+            text_rect = QRectF(cell.left() + side, cell.top(), cell.width() - 2 * side, cell.height() - bottom)
+            mode = "wrap" if v("grid", "CELL_LABEL_LONG_MODE", 0) == 0 else "dot"
+            self._text(p, font, text_rect, it.short or it.label, v("grid", f"CELL_{st}_TEXT"),
+                       v("grid", f"CELL_{st}_TEXT_ALPHA"), align=2, mode=mode, valign="bottom",
+                       line_space=v("grid", "CELL_TEXT_LINE_SPACING"))
+
+    def _render_current_label(self, p: QPainter, screen: Screen, nav: Navigator, W: int, H: int) -> None:
+        v = self._v
+        item = nav.focused_item()
+        if not item:
+            return
+        text_alpha = v("grid", "CURRENT_ITEM_LABEL_TEXT_ALPHA")
+        bg_alpha = v("grid", "CURRENT_ITEM_LABEL_BACKGROUND_ALPHA")
+        border_alpha = v("grid", "CURRENT_ITEM_LABEL_BORDER_ALPHA")
+        font = self._font("panel", grid=True)
+        pl, pr = v("grid", "CURRENT_ITEM_LABEL_TEXT_PADDING_LEFT"), v("grid", "CURRENT_ITEM_LABEL_TEXT_PADDING_RIGHT")
+        pt, pb = v("grid", "CURRENT_ITEM_LABEL_TEXT_PADDING_TOP"), v("grid", "CURRENT_ITEM_LABEL_TEXT_PADDING_BOTTOM")
+        w, h = v("grid", "CURRENT_ITEM_LABEL_WIDTH"), v("grid", "CURRENT_ITEM_LABEL_HEIGHT")
+        if w == 0:
+            w = min(W, font.width(item.label) + pl + pr)
+        if h == 0:
+            lines = font.wrap(item.label, max(1, w - pl - pr))
+            h = font.line_height * len(lines) + pt + pb
+        x, y = self._align_rect(v("grid", "CURRENT_ITEM_LABEL_ALIGNMENT", 5), w, h,
+                                v("grid", "CURRENT_ITEM_LABEL_OFFSET_X"), v("grid", "CURRENT_ITEM_LABEL_OFFSET_Y"))
+        rect = QRectF(x, y, w, h)
+        keys = ("ALIGNMENT", "WIDTH", "HEIGHT", "OFFSET_X", "OFFSET_Y", "RADIUS", "BORDER_WIDTH", "BORDER",
+                "BORDER_ALPHA", "BACKGROUND", "BACKGROUND_ALPHA", "TEXT", "TEXT_ALPHA", "TEXT_ALIGNMENT")
+        self._add(Element("grid.label", "Current item label", "label", rect,
+                          x=[KB("grid", "CURRENT_ITEM_LABEL_OFFSET_X")], y=[KB("grid", "CURRENT_ITEM_LABEL_OFFSET_Y")],
+                          w=[KB("grid", "CURRENT_ITEM_LABEL_WIDTH")] if v("grid", "CURRENT_ITEM_LABEL_WIDTH") else [],
+                          h=[KB("grid", "CURRENT_ITEM_LABEL_HEIGHT")] if v("grid", "CURRENT_ITEM_LABEL_HEIGHT") else [],
+                          props=[("grid", f"CURRENT_ITEM_LABEL_{k}") for k in keys],
+                          note="Hidden when its text, background and border alphas are all 0.", group="grid"))
+        if self._hidden("grid.label") or (text_alpha == 0 and bg_alpha == 0 and border_alpha == 0):
+            return
+        radius = v("grid", "CURRENT_ITEM_LABEL_RADIUS")
+        self._shadow(p, rect, radius, v("grid", "CURRENT_ITEM_LABEL_SHADOW_WIDTH"),
+                     v("grid", "CURRENT_ITEM_LABEL_SHADOW"), v("grid", "CURRENT_ITEM_LABEL_SHADOW_X_OFFSET"),
+                     v("grid", "CURRENT_ITEM_LABEL_SHADOW_Y_OFFSET"))
+        self._fill_bg(p, rect, radius, v("grid", "CURRENT_ITEM_LABEL_BACKGROUND"), bg_alpha,
+                      v("grid", "CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_COLOR"),
+                      v("grid", "CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_START"),
+                      v("grid", "CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_STOP"),
+                      v("grid", "CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_DIRECTION"))
+        self._border(p, rect, radius, v("grid", "CURRENT_ITEM_LABEL_BORDER_WIDTH"),
+                     v("grid", "CURRENT_ITEM_LABEL_BORDER"), border_alpha)
+        inner = rect.adjusted(pl, pt, -pr, -pb)
+        self._text(p, font, inner, item.label, v("grid", "CURRENT_ITEM_LABEL_TEXT"), text_alpha,
+                   align=v("grid", "CURRENT_ITEM_LABEL_TEXT_ALIGNMENT", 2), mode="wrap",
+                   line_space=v("grid", "CURRENT_ITEM_LABEL_TEXT_LINE_SPACING"))
+
+    # ================================================================== list
+    def list_metrics(self, W: int, H: int, hh: int, fh: int) -> dict:
+        """Item count/height maths from theme.c load_theme()."""
+        v = self._v
+        content_h = v("misc", "CONTENT_HEIGHT", H - 88)
+        if content_h > H:
+            content_h = H
+        spacing = v("misc", "CONTENT_ITEM_SPACING", 2)
+        count = max(1, v("misc", "CONTENT_ITEM_COUNT", 11))
+        item_h = v("misc", "CONTENT_ITEM_HEIGHT", 0)
+        if item_h > 0:
+            panel = item_h + spacing
+            count = max(1, content_h // panel)
+        else:
+            panel = content_h // count
+            item_h = panel - spacing
+        content_h = panel * count
+        width = v("misc", "CONTENT_WIDTH", W) or W
+        return {"content_h": content_h, "spacing": spacing, "count": count, "item_h": item_h, "panel": panel,
+                "width": width}
+
+    def _render_list(self, p: QPainter, screen: Screen, nav: Navigator, W: int, H: int, hh: int, fh: int) -> None:
+        v = self._v
+        m = self.list_metrics(W, H, hh, fh)
+        align = v("misc", "CONTENT_ALIGNMENT")
+        pad_left = v("misc", "CONTENT_PADDING_LEFT")
+        y0 = hh + 2 + v("misc", "CONTENT_PADDING_TOP")
+        if align == 1:
+            x0 = (W - m["width"]) / 2 + pad_left
+        elif align == 2:
+            x0 = W - m["width"]
+        else:
+            x0 = pad_left
+        content = QRectF(x0, y0, m["width"], m["content_h"])
+        self._add(Element("list", "Content list", "list", content,
+                          x=[KB("misc", "CONTENT_PADDING_LEFT")], y=[KB("misc", "CONTENT_PADDING_TOP")],
+                          w=[KB("misc", "CONTENT_WIDTH")], h=[KB("misc", "CONTENT_HEIGHT")],
+                          props=[("misc", k) for k in ("CONTENT_ITEM_COUNT", "CONTENT_ITEM_HEIGHT",
+                                                        "CONTENT_ITEM_SPACING", "CONTENT_ALIGNMENT",
+                                                        "CONTENT_PADDING_LEFT", "CONTENT_PADDING_TOP",
+                                                        "CONTENT_WIDTH", "CONTENT_HEIGHT")],
+                          note=f"{m['count']} items of {m['item_h']} px (+{m['spacing']} px spacing)."))
+        items = screen.items
+        if not items:
+            font = self._font(None)
+            msg = "No Content Found…" if screen.module == "muxplore" else "Nothing Found…"
+            self._text(p, font, QRectF(0, 0, W, H), msg, v("list", "LIST_DEFAULT_TEXT"),
+                       v("list", "LIST_DEFAULT_TEXT_ALPHA"), align=2)
+            return
+        if self._hidden("list"):
+            return
+        font = self._font(None)
+        cur = nav.index
+        count = m["count"]
+        start = 0
+        if len(items) > count:
+            start = min(max(0, cur - count // 2), len(items) - count)
+        glyph_alpha_off = v("list", "LIST_DEFAULT_GLYPH_ALPHA") == 0 and v("list", "LIST_FOCUS_GLYPH_ALPHA") == 0
+        glyph_px = self._glyph_target(self.opts.device.glyph_size_list, "LIST", int(m["item_h"] * 3 / 4))
+        gpl, gpr = v("list", "LIST_DEFAULT_GLYPH_PAD_LEFT"), v("list", "LIST_DEFAULT_GLYPH_PAD_RIGHT")
+        text_x = gpl if glyph_alpha_off else (gpl + glyph_px + gpr if glyph_px > 0 else v("font", "FONT_LIST_PAD_LEFT"))
+        radius = min(v("list", "LIST_DEFAULT_RADIUS"), m["item_h"] // 2)
+        for slot in range(min(count, len(items) - start)):
+            idx = start + slot
+            it = items[idx]
+            focused = idx == cur
+            st = "FOCUS" if focused else "DEFAULT"
+            rect = QRectF(x0, y0 + slot * m["panel"], m["width"], m["item_h"])
+            el_id = f"list.item.{slot}"
+            self._add(Element(el_id, f"List item: {it.label}", "item", rect,
+                              h=[KB("misc", "CONTENT_ITEM_HEIGHT")] if v("misc", "CONTENT_ITEM_HEIGHT") > 0 else [],
+                              props=[("list", f"LIST_{st}_{k}") for k in (
+                                  "BACKGROUND", "BACKGROUND_ALPHA", "GRADIENT_START", "GRADIENT_STOP",
+                                  "GRADIENT_DIRECTION", "BORDER_WIDTH", "BORDER_SIDE", "INDICATOR",
+                                  "INDICATOR_ALPHA", "TEXT", "TEXT_ALPHA", "GLYPH_ALPHA", "GLYPH_RECOLOUR",
+                                  "GLYPH_RECOLOUR_ALPHA")] + [("list", "LIST_DEFAULT_RADIUS"),
+                                                              ("list", "LIST_DEFAULT_GLYPH_PAD_LEFT"),
+                                                              ("font", "FONT_LIST_PAD_TOP"),
+                                                              ("misc", "CONTENT_ITEM_COUNT")],
+                              asset_ref=self.r.glyph_file(self.module, it.glyph), asset_role="glyph",
+                              asset_target=f"glyph/{self.module}/{it.glyph}.png",
+                              note=("Item height comes from CONTENT_HEIGHT / CONTENT_ITEM_COUNT"
+                                    if v("misc", "CONTENT_ITEM_HEIGHT") <= 0 else ""), group="list"))
+            bgc = v("list", f"LIST_{st}_BACKGROUND")
+            # gradient: start==255 means solid, otherwise blend toward the screen background colour
+            gstart = v("list", f"LIST_{st}_GRADIENT_START")
+            gdir = v("list", f"LIST_{st}_GRADIENT_DIRECTION")
+            gcol = bgc if gstart == 255 else v("background", "BACKGROUND")
+            self._fill_bg(p, rect, radius, bgc, v("list", f"LIST_{st}_BACKGROUND_ALPHA"), gcol, gstart,
+                          v("list", f"LIST_{st}_GRADIENT_STOP"), gdir)
+            self._border(p, rect, radius, v("list", f"LIST_{st}_BORDER_WIDTH", 5), v("list", f"LIST_{st}_INDICATOR"),
+                         v("list", f"LIST_{st}_INDICATOR_ALPHA"), v("list", f"LIST_{st}_BORDER_SIDE", 4))
+            if not glyph_alpha_off:
+                ref = self.r.glyph_file(self.module, it.glyph)
+                img = self._sized_glyph(ref, glyph_px)
+                if img is not None:
+                    ipad = v("font", "FONT_LIST_ICON_PAD_TOP") - v("font", "FONT_LIST_ICON_PAD_BOTTOM")
+                    gr = QRectF(rect.left() + gpl, rect.top() + (rect.height() - img.height()) / 2 + ipad,
+                                img.width(), img.height())
+                    self._draw_image(p, img, gr, v("list", f"LIST_{st}_GLYPH_ALPHA"),
+                                     v("list", f"LIST_{st}_GLYPH_RECOLOUR"),
+                                     v("list", f"LIST_{st}_GLYPH_RECOLOUR_ALPHA"))
+            tpad = v("font", "FONT_LIST_PAD_TOP") - v("font", "FONT_LIST_PAD_BOTTOM")
+            tr_ = QRectF(rect.left() + text_x, rect.top() + tpad, rect.width() - text_x - v("font", "FONT_LIST_PAD_RIGHT"),
+                         rect.height())
+            colour_key = "LIST_DISABLED_TEXT" if it.disabled else f"LIST_{st}_TEXT"
+            self._text(p, font, tr_, it.label, v("list", colour_key), v("list", colour_key + "_ALPHA"), align=1)
+
+    def _render_box_art(self, p: QPainter, hh: int, fh: int, W: int, H: int) -> None:
+        """Box art placeholder for content items (real art comes from the user's catalogue)."""
+        v = self._v
+        box_h = H - hh - fh - 4
+        size = min(box_h, W // 3)
+        rect = QRectF(W - v("image_list", "IMAGE_LIST_PAD_RIGHT") - size,
+                      hh + 2 + v("image_list", "IMAGE_LIST_PAD_TOP"), size, size * 4 / 3 if size * 4 / 3 < box_h else size)
+        self._add(Element("boxart", "Box art (sample)", "boxart", rect,
+                          x=[KB("image_list", "IMAGE_LIST_PAD_RIGHT", -1)], y=[KB("image_list", "IMAGE_LIST_PAD_TOP")],
+                          props=[("image_list", k) for k in ("IMAGE_LIST_ALPHA", "IMAGE_LIST_RADIUS",
+                                                              "IMAGE_LIST_RECOLOUR", "IMAGE_LIST_RECOLOUR_ALPHA",
+                                                              "IMAGE_LIST_PAD_TOP", "IMAGE_LIST_PAD_RIGHT",
+                                                              "IMAGE_LIST_PAD_LEFT", "IMAGE_LIST_PAD_BOTTOM")],
+                          note="Sample artwork: real box art comes from the user's catalogue, not the theme."))
+        if self._hidden("boxart"):
+            return
+        radius = v("image_list", "IMAGE_LIST_RADIUS")
+        p.save()
+        p.setOpacity(v("image_list", "IMAGE_LIST_ALPHA", 255) / 255)
+        path = self._rounded(rect, radius)
+        p.fillPath(path, QColor(70, 70, 90, 200))
+        p.setPen(QPen(QColor(255, 255, 255, 90), 2, Qt.DashLine))
+        p.drawPath(path)
+        p.restore()
+
+    # ================================================================ static
+    def _render_static(self, p: QPainter, ref: str, align: int, hh: int, fh: int, W: int, H: int,
+                       element_name: str) -> None:
+        v = self._v
+        img = self._image(ref, (W, H) if ref.lower().endswith(".svg") else None)
+        if img is None:
+            return
+        if align in (0, 1, 2, 3, 4):
+            box = QRectF(0, 0, W, H)
+        else:
+            box = QRectF(0, hh + 2, W, H - hh - fh - 4)
+        pl, pr = v("image_list", "IMAGE_LIST_PAD_LEFT"), v("image_list", "IMAGE_LIST_PAD_RIGHT")
+        pt, pb = v("image_list", "IMAGE_LIST_PAD_TOP"), v("image_list", "IMAGE_LIST_PAD_BOTTOM")
+        iw, ih = img.width(), img.height()
+        if align in (3, 4):
+            x, y = box.left() + (box.width() - iw) / 2, box.top() + (box.height() - ih) / 2
+        else:
+            x = box.right() - pr - iw
+            if align == 0:
+                y = box.bottom() - pb - ih
+            elif align == 1:
+                y = box.top() + (box.height() - ih) / 2
+            else:
+                y = box.top() + pt
+        rect = QRectF(x, y, iw, ih)
+        warn = ""
+        if align in (3, 4) and (iw, ih) != (W, H) and (iw >= W * 0.75 or ih >= H * 0.75):
+            warn = (f"Full-screen artwork is {iw}\u00d7{ih} on a {W}\u00d7{H} screen; MustardOS draws it at its "
+                    "native size, centred. Replace it with a version made for this resolution.")
+        elif x < -1 or y < -1:
+            warn = f"Artwork ({iw}\u00d7{ih}) is larger than the {W}\u00d7{H} screen and is cut off."
+        target_dir = f"{self.r.choice.folder}/image/static/{self.module}" if self.r.choice.folder \
+            else f"image/static/{self.module}"
+        self._add(Element("static", "Static artwork", "static", rect,
+                          x=[] if align in (3, 4) else [KB("image_list", "IMAGE_LIST_PAD_RIGHT", -1)],
+                          y=([KB("image_list", "IMAGE_LIST_PAD_TOP")] if align in (2, 255) else
+                             [KB("image_list", "IMAGE_LIST_PAD_BOTTOM", -1)] if align == 0 else []),
+                          props=[("misc", "STATIC_ALIGNMENT")] + [("image_list", k) for k in (
+                              "IMAGE_LIST_ALPHA", "IMAGE_LIST_RADIUS", "IMAGE_LIST_RECOLOUR",
+                              "IMAGE_LIST_RECOLOUR_ALPHA", "IMAGE_LIST_PAD_TOP", "IMAGE_LIST_PAD_RIGHT",
+                              "IMAGE_LIST_PAD_BOTTOM")],
+                          asset_ref=ref, asset_role="static",
+                          asset_target=f"{target_dir}/{element_name if self.module == 'muxlaunch' else 'default'}.png",
+                          note="Position comes from STATIC_ALIGNMENT plus the image-list paddings.",
+                          warning=warn, image_rect=rect if warn else None))
+        if self._hidden("static"):
+            return
+        self._draw_image(p, img, rect, v("image_list", "IMAGE_LIST_ALPHA", 255), v("image_list", "IMAGE_LIST_RECOLOUR"),
+                         v("image_list", "IMAGE_LIST_RECOLOUR_ALPHA"), v("image_list", "IMAGE_LIST_RADIUS"))
+
+    # =============================================================== overlays
+    def _render_overlay(self, p: QPainter, nav: Navigator, W: int, H: int) -> None:
+        v = self._v
+        ov = nav.overlay
+        font = self._font(None)
+        if ov.kind == "help":
+            p.fillRect(QRectF(0, 0, W, H), QColor(0, 0, 0, 155))
+            rect = QRectF(W * 0.05, H * 0.05, W * 0.9, H * 0.9)
+            radius = v("help", "HELP_RADIUS")
+            self._fill_bg(p, rect, radius, v("help", "HELP_BACKGROUND"), v("help", "HELP_BACKGROUND_ALPHA"))
+            self._border(p, rect, radius, 2, v("help", "HELP_BORDER"), v("help", "HELP_BORDER_ALPHA"))
+            hfont = self._font("header")
+            inner = rect.adjusted(16, 12, -16, -12)
+            tb = self._text(p, hfont, QRectF(inner.left(), inner.top(), inner.width(), hfont.line_height),
+                            ov.title, v("help", "HELP_TITLE"), 255, align=2)
+            self._text(p, font, QRectF(inner.left(), tb.bottom() + 12, inner.width(), inner.height() - 40),
+                       ov.text, v("help", "HELP_CONTENT"), 255, align=1, mode="wrap", valign="top")
+            self._add(Element("help", "Help window", "help", rect,
+                              props=[("help", k) for k in ("HELP_BACKGROUND", "HELP_BACKGROUND_ALPHA", "HELP_BORDER",
+                                                            "HELP_BORDER_ALPHA", "HELP_CONTENT", "HELP_TITLE",
+                                                            "HELP_RADIUS")]))
+        elif ov.kind == "dialog":
+            p.fillRect(QRectF(0, 0, W, H), QColor(0, 0, 0, v("dialogue", "DIALOGUE_DIM_ALPHA", 128)))
+            w, h = W * 0.7, H * 0.4
+            rect = QRectF((W - w) / 2, (H - h) / 2, w, h)
+            radius = v("dialogue", "DIALOGUE_RADIUS_MAIN")
+            self._shadow(p, rect, radius, 8, v("dialogue", "DIALOGUE_SHADOW_COLOUR"),
+                         v("dialogue", "DIALOGUE_SHADOW_X_OFFSET"), v("dialogue", "DIALOGUE_SHADOW_Y_OFFSET"),
+                         v("dialogue", "DIALOGUE_SHADOW_ALPHA", 255))
+            self._fill_bg(p, rect, radius, v("dialogue", "DIALOGUE_BACKGROUND"), v("dialogue", "DIALOGUE_BACKGROUND_ALPHA"))
+            self._border(p, rect, radius, 2, v("dialogue", "DIALOGUE_BORDER"), v("dialogue", "DIALOGUE_BORDER_ALPHA"))
+            inner = rect.adjusted(16, 12, -16, -12)
+            self._text(p, font, QRectF(inner.left(), inner.top(), inner.width(), font.line_height), ov.title,
+                       v("dialogue", "DIALOGUE_TITLE"), 255, align=2)
+            self._text(p, font, QRectF(inner.left(), inner.top() + font.line_height + 8, inner.width(),
+                                       font.line_height * 2), ov.text, v("dialogue", "DIALOGUE_CONTENT"), 255,
+                       align=2, mode="wrap", valign="top")
+            ow = inner.width() / max(1, len(ov.options))
+            for i, opt in enumerate(ov.options):
+                orect = QRectF(inner.left() + i * ow + 8, inner.bottom() - font.line_height - 12, ow - 16,
+                               font.line_height + 8)
+                sel = i == ov.selected
+                if sel:
+                    self._fill_bg(p, orect, v("dialogue", "DIALOGUE_RADIUS_SELECTED"), v("dialogue", "DIALOGUE_SELECTION"),
+                                  v("dialogue", "DIALOGUE_SELECTION_ALPHA"))
+                self._text(p, font, orect, opt, v("dialogue", "DIALOGUE_OPTION") if sel else
+                           v("dialogue", "DIALOGUE_CONTENT"), 255, align=2)
+            self._add(Element("dialog", "Dialog", "dialog", rect,
+                              props=[("dialogue", k) for k in ("DIALOGUE_BACKGROUND", "DIALOGUE_BACKGROUND_ALPHA",
+                                                                "DIALOGUE_BORDER", "DIALOGUE_TITLE", "DIALOGUE_CONTENT",
+                                                                "DIALOGUE_OPTION", "DIALOGUE_SELECTION",
+                                                                "DIALOGUE_RADIUS_MAIN", "DIALOGUE_DIM_ALPHA")],
+                              note="Dialog size is fixed by the frontend; only colours/radii are themeable."))
+        else:
+            mw = min(W - 40, font.width(ov.text) + 48)
+            mh = font.line_height + v("font", "FONT_MESSAGE_PAD_TOP") + v("font", "FONT_MESSAGE_PAD_BOTTOM") + 16
+            rect = QRectF((W - mw) / 2, (H - mh) / 2, mw, mh)
+            radius = v("notification", "MSG_RADIUS")
+            self._fill_bg(p, rect, radius, v("notification", "MSG_BACKGROUND"), v("notification", "MSG_BACKGROUND_ALPHA"))
+            self._border(p, rect, radius, 2, v("notification", "MSG_BORDER"), v("notification", "MSG_BORDER_ALPHA"))
+            self._text(p, font, rect, ov.text, v("notification", "MSG_TEXT"), v("notification", "MSG_TEXT_ALPHA"), align=2)
+            self._add(Element("message", "Notification", "message", rect,
+                              props=[("notification", k) for k in ("MSG_BACKGROUND", "MSG_BACKGROUND_ALPHA",
+                                                                    "MSG_BORDER", "MSG_BORDER_ALPHA", "MSG_RADIUS",
+                                                                    "MSG_TEXT", "MSG_TEXT_ALPHA")]))
+
+
+def render_to_image(resolver: ThemeResolver, nav: Navigator, options: RenderOptions | None = None,
+                    cache: AssetCache | None = None, scale_to_device: bool = False) -> tuple[QImage, RenderResult]:
+    """Render a screen into a QImage (theme resolution, optionally scaled to the device)."""
+    img = QImage(resolver.width, resolver.height, QImage.Format_ARGB32_Premultiplied)
+    img.fill(Qt.black)
+    p = QPainter(img)
+    res = Renderer(cache).render(p, resolver, nav, options)
+    p.end()
+    if scale_to_device and (resolver.device_w, resolver.device_h) != (resolver.width, resolver.height):
+        img = img.scaled(resolver.device_w, resolver.device_h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    return img, res

@@ -1,0 +1,345 @@
+"""Property table: shows scheme keys with their effective value, source layer and
+override/reset actions. Used by the Properties Inspector and the Scheme Editor.
+
+Names are shown in readable form ("Help Background Alpha"); the INI section and
+key are always available in the tooltip and are what is read and written.
+"""
+from __future__ import annotations
+
+import html
+
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QBrush, QGuiApplication
+from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QMenu, QToolButton, QTreeWidget, QTreeWidgetItem,
+                               QWidget)
+
+from ..core.display_names import display_names, matches, ordered
+from ..core.scheme_schema import GROUP_LABELS, SchemeField
+from . import theme_colours as tc
+from .controller import ProjectController
+from .icons import icon
+from .widgets import ElidedLabel, ValueEditor
+
+VALUE_COLUMN_WIDTH = 150      # swatch + hex, or slider + 0-255 field
+PROPERTY_MIN_WIDTH = 140     # the name column is never squeezed below this by automatic sizing
+MARK = "◆ "                   # visible marker for highlighted rows (not colour alone)
+ROLE_IDENT = Qt.UserRole
+ROLE_HEADER = Qt.UserRole + 1
+
+
+class PropertyPanel(QTreeWidget):
+    openFile = Signal(str, str, str)     # path, section, key
+
+    def __init__(self, ctl: ProjectController, parent=None, grouped: bool = False, ordered_view: bool = True):
+        super().__init__(parent)
+        self.ctl = ctl
+        self.grouped = grouped
+        self.ordered_view = ordered_view
+        self.setColumnCount(3)
+        self.setHeaderLabels(["Property", "Value", "Defined in"])
+        hdr = self.header()
+        hdr.setStretchLastSection(False)
+        # Property names get the spare width (elided with a tooltip when narrow); the value and
+        # "Defined in" columns are sized for their content and can be resized by the user.
+        hdr.setSectionResizeMode(0, QHeaderView.Stretch)
+        hdr.setSectionResizeMode(1, QHeaderView.Interactive)
+        hdr.setSectionResizeMode(2, QHeaderView.Interactive)
+        hdr.setMinimumSectionSize(48)
+        fm = self.fontMetrics()
+        self.setColumnWidth(1, VALUE_COLUMN_WIDTH)
+        # wide enough for "ClassicDark.ini" plus the ⋯ button; longer names are elided with a tooltip
+        self.setColumnWidth(2, fm.horizontalAdvance("ClassicDark.ini") + 34)
+        self.setTextElideMode(Qt.ElideRight)
+        self._def_widths = (VALUE_COLUMN_WIDTH, fm.horizontalAdvance("ClassicDark.ini") + 34)
+        self._user_cols = False
+        self._auto_resizing = False
+        hdr.sectionResized.connect(self._section_resized)
+        self._row_h = self.fontMetrics().height() + 10     # header rows match editor rows
+        self.setRootIsDecorated(grouped)
+        self.setAlternatingRowColors(True)
+        # Rows hold editor widgets of different heights; let each row size to its editor.
+        self.setUniformRowHeights(False)
+        self.setHorizontalScrollMode(QTreeWidget.ScrollPerPixel)
+        self.keys: list[tuple[str, str]] = []
+        self.explicit_target: str | None = None    # write all edits to this file when set
+        self._rows: dict[tuple[str, str], tuple[QTreeWidgetItem, ValueEditor, ElidedLabel]] = {}
+        self._names: dict[tuple[str, str], str] = {}
+        self.filter_text = ""
+        self.only_set = False
+        self.highlight: set[tuple[str, str]] = set()
+
+    # ------------------------------------------------------------------ build
+    def set_keys(self, keys: list[tuple[str, str]]) -> None:
+        self.keys = keys
+        self.rebuild()
+
+    def rebuild(self) -> None:
+        self.setUpdatesEnabled(False)
+        try:
+            self._rebuild()
+        finally:
+            self.setUpdatesEnabled(True)
+
+    def _rebuild(self) -> None:
+        self.clear()
+        self._rows.clear()
+        r = self.ctl.resolver
+        if r is None:
+            return
+        eff = r.effective(self.ctl.module)
+        fields: list[SchemeField] = []
+        for sec, key in self.keys:
+            f = r.schema.get(sec, key)
+            if f is None:
+                continue
+            e = eff.get((sec, key))
+            if self.filter_text and not matches(f, self.filter_text):
+                continue
+            if self.only_set and (e is None or e.is_default):
+                continue
+            fields.append(f)
+        self._names = display_names(fields)
+        if self.grouped:
+            by_sec: dict[str, list[SchemeField]] = {}
+            for f in fields:
+                by_sec.setdefault(f.section, []).append(f)
+            for sec, flist in by_sec.items():
+                g = self._header_item(None, GROUP_LABELS.get(sec, sec), f"[{sec}]")
+                self._add_fields(g, flist, eff, subgroups=False)
+                g.setExpanded(True)
+        else:
+            self._add_fields(self.invisibleRootItem(), fields, eff, subgroups=self.ordered_view)
+        self.refresh_values()
+
+    def _header_item(self, parent, text: str, tip: str = "") -> QTreeWidgetItem:
+        it = QTreeWidgetItem([text, "", ""]) if parent is None else QTreeWidgetItem(parent, [text, "", ""])
+        if parent is None:
+            self.addTopLevelItem(it)
+        f = it.font(0)
+        f.setBold(True)
+        it.setFont(0, f)
+        it.setForeground(0, QBrush(tc.colour("accent_text")))
+        it.setFlags(Qt.ItemIsEnabled)
+        it.setData(0, ROLE_HEADER, True)
+        it.setToolTip(0, tip)
+        it.setFirstColumnSpanned(True)
+        it.setSizeHint(0, QSize(-1, self._row_h))
+        return it
+
+    def _add_fields(self, parent: QTreeWidgetItem, fields: list[SchemeField], eff, subgroups: bool) -> None:
+        if self.ordered_view:
+            seq = ordered(fields, self.ctl.resolver.schema)
+        else:
+            seq = [("", f) for f in fields]
+        show_headers = subgroups and len({g for g, _f in seq}) > 1
+        current_group = None
+        for group, f in seq:
+            if show_headers and group != current_group:
+                current_group = group
+                self._header_item(None, group or "General")
+            sec, key = f.ident
+            item = QTreeWidgetItem(parent, [self._names.get(f.ident, key), "", ""])
+            item.setData(0, ROLE_IDENT, (sec, key))
+            editor = ValueEditor(f)
+            editor.edited.connect(lambda text, s=sec, k=key: self._edited(s, k, text))
+            self.setItemWidget(item, 1, editor)
+            holder = QWidget()
+            hl = QHBoxLayout(holder)
+            hl.setContentsMargins(4, 0, 0, 0)
+            hl.setSpacing(0)
+            src = ElidedLabel()
+            btn = QToolButton()
+            btn.setIcon(icon("dots"))
+            btn.setAutoRaise(True)
+            btn.setToolTip("Overrides, reset, open the file…")
+            btn.setFixedSize(22, 20)
+            btn.clicked.connect(lambda _c=False, s=sec, k=key, b=btn: self._menu(s, k, b))
+            hl.addWidget(src, 1)
+            hl.addWidget(btn)
+            self.setItemWidget(item, 2, holder)
+            self._rows[(sec, key)] = (item, editor, src)
+
+    # --------------------------------------------------------------- tooltips
+    def _tooltip(self, f: SchemeField, e) -> str:
+        name = self._names.get(f.ident, f.key)
+        parts = [f"<b>{html.escape(name)}</b>",
+                 f"Original key: <code>{f.section}.{f.key}</code> &nbsp;(section <code>[{f.section}]</code>)"]
+        if f.description:
+            parts.append(html.escape(f.description))
+        if e is not None:
+            cur = e.raw if e.raw != "" else "(empty)"
+            parts.append(f"Current value: <b>{html.escape(str(cur))}</b>")
+        if f.enum:
+            parts.append("Options: " + "; ".join(f"{k} = {html.escape(v)}" for k, v in f.enum.items()))
+        rng = []
+        if f.min is not None:
+            rng.append(f"min {f.min}")
+        if f.max is not None:
+            rng.append(f"max {f.max}")
+        if rng:
+            parts.append("Range: " + ", ".join(rng))
+        r = self.ctl.resolver
+        d = f.default_for(r.width, r.height) if r else None
+        parts.append(f"Built-in default: {d if d is not None else '(computed)'} &nbsp;·&nbsp; Type: {f.type}")
+        if e is not None:
+            if e.layer is None:
+                parts.append("Defined in: built-in MustardOS default (not set by the theme)")
+            else:
+                parts.append(f"Defined in: <code>{html.escape(e.layer.path)}</code>"
+                             + ("" if e.layer.editable else " (read-only)"))
+                if e.shadowed:
+                    parts.append("Overrides: " + ", ".join(f"<code>{html.escape(l.path)}</code> = {html.escape(v)}"
+                                                         for l, v in e.shadowed))
+        if e is not None and e.problems:
+            parts.append(f"<span style='color:{tc.hex('error')}'>" + "<br>".join(html.escape(p) for p in e.problems)
+                         + "</span>")
+        return "<br>".join(parts)
+
+    # ----------------------------------------------------------------- values
+    def refresh_values(self) -> None:
+        r = self.ctl.resolver
+        if r is None:
+            return
+        eff = r.effective(self.ctl.module)
+        for (sec, key), (item, editor, src) in self._rows.items():
+            e = eff.get((sec, key))
+            if e is None:
+                continue
+            editor.set_value(e.raw)
+            if e.layer is None:
+                src.setText("default")
+                tc.set_tone(src, "muted")
+                src.setToolTip("Built-in MustardOS default (not set by the theme)")
+            else:
+                src.setText(e.layer.path.split("/")[-1] if not e.layer.path.startswith("<") else e.layer.path)
+                tc.set_tone(src, "" if e.layer.editable else "readonly")
+                tip = f"Effective value from {e.layer.label}<br><code>{html.escape(e.layer.path)}</code>"
+                if e.shadowed:
+                    tip += "<br>Overrides: " + ", ".join(f"{l.path} = {v}" for l, v in e.shadowed)
+                if not e.layer.editable:
+                    tip += "<br>(read-only layer)"
+                src.setToolTip(tip)
+            tip = self._tooltip(e.field, e)
+            item.setToolTip(0, tip)
+            editor.setToolTip(tip)
+            # only problems get an explicit colour; normal text follows the palette (dark/light switch)
+            item.setData(0, Qt.ForegroundRole, QBrush(tc.colour("error")) if e.problems else None)
+            font = item.font(0)
+            font.setBold(not e.is_default)
+            item.setFont(0, font)
+        self._apply_highlight()
+
+    # -------------------------------------------------------------- highlight
+    def set_highlight(self, keys: set[tuple[str, str]]) -> None:
+        """Mark rows (e.g. every key using one colour). Uses an icon *and* a tint, not colour alone."""
+        self.highlight = set(keys)
+        self._apply_highlight()
+
+    def _apply_highlight(self) -> None:
+        tint = QBrush(tc.colour("highlight_row"))
+        for ident, (item, _ed, _src) in self._rows.items():
+            on = ident in self.highlight
+            name = self._names.get(ident, ident[1])
+            item.setText(0, MARK + name if on else name)
+            for c in range(3):
+                item.setBackground(c, tint if on else QBrush())
+
+    def reveal(self, ident: tuple[str, str]) -> bool:
+        row = self._rows.get(ident)
+        if not row:
+            return False
+        self.setCurrentItem(row[0])
+        self.scrollToItem(row[0], QTreeWidget.PositionAtCenter)
+        return True
+
+    # ------------------------------------------------------------------ edits
+    def _target(self, sec: str, key: str) -> str:
+        if self.explicit_target:
+            return self.explicit_target
+        return self.ctl.target_for(sec, key)
+
+    def _edited(self, sec: str, key: str, text: str) -> None:
+        if self.ctl.project is None:
+            return
+        f = self.ctl.resolver.schema.get(sec, key)
+        if f and f.type == "hex":
+            text = text.upper()
+        self.ctl.set_value(sec, key, text, file=self._target(sec, key))
+
+    def _menu(self, sec: str, key: str, btn: QToolButton) -> None:
+        r = self.ctl.resolver
+        if r is None:
+            return
+        e = r.effective(self.ctl.module).get((sec, key))
+        m = QMenu(self)
+        module = self.ctl.module
+        targets = [("This screen", r.edit_target(module, sec, key, "module")),
+                   ("All screens (default.ini)", r.edit_target(module, sec, key, "default")),
+                   ("Whole theme (global.ini)", r.edit_target(module, sec, key, "global"))]
+        if r.alternative and r.view.find(f"alternate/{r.alternative}.ini") and \
+                not r.view.find(f"alternate/{r.alternative}.ini").startswith("<"):
+            targets.append((f"Alternative '{r.alternative}'", r.view.find(f"alternate/{r.alternative}.ini")))
+        cur = e.raw if e else ""
+        for label, path in targets:
+            act = m.addAction(icon("layers-subtract"), f"Create override in {label}  →  {path}")
+            act.triggered.connect(lambda _c=False, p=path: self.ctl.set_value(sec, key, cur, file=p, merge=False))
+        m.addSeparator()
+        if e and e.layer and e.layer.editable:
+            a = m.addAction(icon("arrow-back-up"), f"Reset: remove from {e.layer.path}")
+            a.setToolTip("The value is inherited from the previous layer or the built-in default")
+            a.triggered.connect(lambda: self.ctl.remove_value(e.layer.path, sec, key))
+            a2 = m.addAction(icon("file-code"), f"Open {e.layer.path} in the INI editor")
+            a2.triggered.connect(lambda: self.openFile.emit(e.layer.path, sec, key))
+        f = r.schema.get(sec, key)
+        d = f.default_for(r.width, r.height) if f else None
+        if d is not None and e and e.layer and e.layer.editable:
+            a3 = m.addAction(icon("restore"), f"Set to built-in default ({d})")
+            a3.triggered.connect(lambda: self.ctl.set_value(sec, key, d, file=e.layer.path, merge=False))
+        m.addSeparator()
+        a4 = m.addAction(icon("copy"), f"Copy key name ({sec}.{key})")
+        a4.triggered.connect(lambda: QGuiApplication.clipboard().setText(key))
+        if e and e.shadowed:
+            m.addSeparator()
+            for layer, val in e.shadowed:
+                m.addAction(f"Also defined in {layer.path} = {val}").setEnabled(False)
+        m.exec(btn.mapToGlobal(btn.rect().bottomLeft()))
+
+    # ------------------------------------------------------------ columns
+    def _section_resized(self, idx: int, _old: int, _new: int) -> None:
+        if not self._auto_resizing and idx in (1, 2) and self.header().underMouse():
+            self._user_cols = True            # respect manual adjustments from now on
+
+    def resizeEvent(self, e) -> None:  # noqa: N802
+        super().resizeEvent(e)
+        self._fit_columns()
+
+    def _fit_columns(self) -> None:
+        """Keep the name column readable in narrow docks by trimming the other two first."""
+        if self._user_cols:
+            return
+        avail = self.viewport().width()
+        val, src = self._def_widths
+        spare = avail - val - src - PROPERTY_MIN_WIDTH
+        if spare < 0:
+            cut_src = min(-spare, src - 70)
+            src -= max(0, cut_src)
+            spare += max(0, cut_src)
+            if spare < 0:
+                val = max(112, val + spare)
+        self._auto_resizing = True
+        try:
+            self.setColumnWidth(1, val)
+            self.setColumnWidth(2, src)
+        finally:
+            self._auto_resizing = False
+
+    def header_state(self) -> bytes:
+        return bytes(self.header().saveState())
+
+    def restore_header_state(self, data) -> None:
+        if data:
+            try:
+                self.header().restoreState(data)
+                self._user_cols = True
+            except Exception:  # noqa: BLE001 - outdated state: keep the defaults
+                pass

@@ -1,0 +1,2933 @@
+[
+ {
+  "section": "background",
+  "key": "BACKGROUND",
+  "type": "hex",
+  "group": "background",
+  "default": "C69200"
+ },
+ {
+  "section": "background",
+  "key": "BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "background",
+  "default": "255"
+ },
+ {
+  "section": "background",
+  "key": "BACKGROUND_GRADIENT_COLOR",
+  "type": "hex",
+  "group": "background",
+  "default": "C69200"
+ },
+ {
+  "section": "background",
+  "key": "BACKGROUND_GRADIENT_START",
+  "type": "int",
+  "group": "background",
+  "default": "0"
+ },
+ {
+  "section": "background",
+  "key": "BACKGROUND_GRADIENT_STOP",
+  "type": "int",
+  "group": "background",
+  "default": "200"
+ },
+ {
+  "section": "background",
+  "key": "BACKGROUND_GRADIENT_DIRECTION",
+  "type": "int",
+  "group": "background",
+  "default": "0"
+ },
+ {
+  "section": "background",
+  "key": "BACKGROUND_GRADIENT_DITHER",
+  "type": "int",
+  "group": "background",
+  "default": "0"
+ },
+ {
+  "section": "background",
+  "key": "BACKGROUND_GRADIENT_BLUR",
+  "type": "int",
+  "group": "background",
+  "default": "0"
+ },
+ {
+  "section": "animation",
+  "key": "ANIMATION_DELAY",
+  "type": "int",
+  "group": "animation",
+  "default": "100",
+  "min": 10
+ },
+ {
+  "section": "animation",
+  "key": "ANIMATION_REPEAT",
+  "type": "int",
+  "group": "animation",
+  "default": "0"
+ },
+ {
+  "section": "animation",
+  "key": "ANIMATION_FOREGROUND",
+  "type": "int",
+  "group": "animation",
+  "default": "0"
+ },
+ {
+  "section": "animation",
+  "key": "ANIMATION_POSITION",
+  "type": "int",
+  "group": "animation",
+  "default": "4"
+ },
+ {
+  "section": "animation",
+  "key": "ANIMATION_ALPHA",
+  "type": "int",
+  "group": "animation",
+  "default": "255",
+  "min": 0,
+  "max": 255
+ },
+ {
+  "section": "font",
+  "key": "FONT_LIST_SIZE",
+  "type": "int",
+  "group": "font",
+  "default": "0",
+  "min": 0
+ },
+ {
+  "section": "font",
+  "key": "FONT_HEADER_SIZE",
+  "type": "int",
+  "group": "font",
+  "default": "0",
+  "min": 0
+ },
+ {
+  "section": "font",
+  "key": "FONT_FOOTER_SIZE",
+  "type": "int",
+  "group": "font",
+  "default": "0",
+  "min": 0
+ },
+ {
+  "section": "font",
+  "key": "FONT_PANEL_SIZE",
+  "type": "int",
+  "group": "font",
+  "default": "0",
+  "min": 0
+ },
+ {
+  "section": "font",
+  "key": "FONT_HEADER_PAD_TOP",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_HEADER_PAD_BOTTOM",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_HEADER_ICON_PAD_TOP",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_HEADER_ICON_PAD_BOTTOM",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_FOOTER_PAD_TOP",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_FOOTER_PAD_BOTTOM",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_FOOTER_ICON_PAD_TOP",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_FOOTER_ICON_PAD_BOTTOM",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_MESSAGE_PAD_TOP",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_MESSAGE_PAD_BOTTOM",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_MESSAGE_ICON_PAD_TOP",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_MESSAGE_ICON_PAD_BOTTOM",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_LIST_PAD_TOP",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_LIST_PAD_BOTTOM",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_LIST_PAD_LEFT",
+  "type": "int",
+  "group": "font",
+  "default": "32"
+ },
+ {
+  "section": "font",
+  "key": "FONT_LIST_PAD_RIGHT",
+  "type": "int",
+  "group": "font",
+  "default": "6"
+ },
+ {
+  "section": "font",
+  "key": "FONT_LIST_ICON_PAD_TOP",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "font",
+  "key": "FONT_LIST_ICON_PAD_BOTTOM",
+  "type": "int",
+  "group": "font",
+  "default": "0"
+ },
+ {
+  "section": "status",
+  "key": "ALIGN",
+  "type": "int",
+  "group": "status",
+  "default": "1"
+ },
+ {
+  "section": "status",
+  "key": "PADDING_LEFT",
+  "type": "int",
+  "group": "status",
+  "default": "0"
+ },
+ {
+  "section": "status",
+  "key": "PADDING_RIGHT",
+  "type": "int",
+  "group": "status",
+  "default": "0"
+ },
+ {
+  "section": "battery",
+  "key": "BATTERY_NORMAL",
+  "type": "hex",
+  "group": "battery",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "battery",
+  "key": "BATTERY_ACTIVE",
+  "type": "hex",
+  "group": "battery",
+  "default": "85F718"
+ },
+ {
+  "section": "battery",
+  "key": "BATTERY_LOW",
+  "type": "hex",
+  "group": "battery",
+  "default": "D35C54"
+ },
+ {
+  "section": "battery",
+  "key": "BATTERY_NORMAL_ALPHA",
+  "type": "int",
+  "group": "battery",
+  "default": "255"
+ },
+ {
+  "section": "battery",
+  "key": "BATTERY_ACTIVE_ALPHA",
+  "type": "int",
+  "group": "battery",
+  "default": "255"
+ },
+ {
+  "section": "battery",
+  "key": "BATTERY_LOW_ALPHA",
+  "type": "int",
+  "group": "battery",
+  "default": "255"
+ },
+ {
+  "section": "battery",
+  "key": "BATTERY_PERCENTAGE_ALPHA",
+  "type": "int",
+  "group": "battery",
+  "default": "255"
+ },
+ {
+  "section": "network",
+  "key": "NETWORK_NORMAL",
+  "type": "hex",
+  "group": "network",
+  "default": "282525"
+ },
+ {
+  "section": "network",
+  "key": "NETWORK_ACTIVE",
+  "type": "hex",
+  "group": "network",
+  "default": "F7E318"
+ },
+ {
+  "section": "network",
+  "key": "NETWORK_NORMAL_ALPHA",
+  "type": "int",
+  "group": "network",
+  "default": "255"
+ },
+ {
+  "section": "network",
+  "key": "NETWORK_ACTIVE_ALPHA",
+  "type": "int",
+  "group": "network",
+  "default": "255"
+ },
+ {
+  "section": "bluetooth",
+  "key": "BLUETOOTH_NORMAL",
+  "type": "hex",
+  "group": "bluetooth",
+  "default": "282525"
+ },
+ {
+  "section": "bluetooth",
+  "key": "BLUETOOTH_ACTIVE",
+  "type": "hex",
+  "group": "bluetooth",
+  "default": "F7E318"
+ },
+ {
+  "section": "bluetooth",
+  "key": "BLUETOOTH_NORMAL_ALPHA",
+  "type": "int",
+  "group": "bluetooth",
+  "default": "255"
+ },
+ {
+  "section": "bluetooth",
+  "key": "BLUETOOTH_ACTIVE_ALPHA",
+  "type": "int",
+  "group": "bluetooth",
+  "default": "255"
+ },
+ {
+  "section": "date",
+  "key": "DATETIME_TEXT",
+  "type": "hex",
+  "group": "date",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "date",
+  "key": "DATETIME_ALPHA",
+  "type": "int",
+  "group": "date",
+  "default": "255"
+ },
+ {
+  "section": "date",
+  "key": "DATETIME_ALIGN",
+  "type": "int",
+  "group": "date",
+  "default": "1"
+ },
+ {
+  "section": "date",
+  "key": "PADDING_LEFT",
+  "type": "int",
+  "group": "date",
+  "default": "0"
+ },
+ {
+  "section": "date",
+  "key": "PADDING_RIGHT",
+  "type": "int",
+  "group": "date",
+  "default": "0"
+ },
+ {
+  "section": "date",
+  "key": "DATETIME_STATUS_POSITION",
+  "type": "int",
+  "group": "date",
+  "default": "-1"
+ },
+ {
+  "section": "footer",
+  "key": "FOOTER_HEIGHT",
+  "type": "int",
+  "group": "footer",
+  "default": "42"
+ },
+ {
+  "section": "footer",
+  "key": "FOOTER_BACKGROUND",
+  "type": "hex",
+  "group": "footer",
+  "default": "100808"
+ },
+ {
+  "section": "footer",
+  "key": "FOOTER_BACKGROUND_ALPHA",
+  "type": "uint",
+  "group": "footer",
+  "default": "255"
+ },
+ {
+  "section": "footer",
+  "key": "FOOTER_TEXT",
+  "type": "hex",
+  "group": "footer",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "footer",
+  "key": "FOOTER_TEXT_ALPHA",
+  "type": "int",
+  "group": "footer",
+  "default": "255"
+ },
+ {
+  "section": "header",
+  "key": "HEADER_HEIGHT",
+  "type": "int",
+  "group": "header",
+  "default": "42"
+ },
+ {
+  "section": "header",
+  "key": "HEADER_BACKGROUND",
+  "type": "hex",
+  "group": "header",
+  "default": "100808"
+ },
+ {
+  "section": "header",
+  "key": "HEADER_BACKGROUND_ALPHA",
+  "type": "uint",
+  "group": "header",
+  "default": "255"
+ },
+ {
+  "section": "header",
+  "key": "HEADER_TEXT",
+  "type": "hex",
+  "group": "header",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "header",
+  "key": "HEADER_TEXT_ALPHA",
+  "type": "int",
+  "group": "header",
+  "default": "255"
+ },
+ {
+  "section": "header",
+  "key": "HEADER_TEXT_ALIGN",
+  "type": "int",
+  "group": "header",
+  "default": "2"
+ },
+ {
+  "section": "header",
+  "key": "PADDING_LEFT",
+  "type": "int",
+  "group": "header",
+  "default": "0"
+ },
+ {
+  "section": "header",
+  "key": "PADDING_RIGHT",
+  "type": "int",
+  "group": "header",
+  "default": "0"
+ },
+ {
+  "section": "help",
+  "key": "HELP_BACKGROUND",
+  "type": "hex",
+  "group": "help",
+  "default": "282525"
+ },
+ {
+  "section": "help",
+  "key": "HELP_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "help",
+  "default": "255"
+ },
+ {
+  "section": "help",
+  "key": "HELP_BORDER",
+  "type": "hex",
+  "group": "help",
+  "default": "100808"
+ },
+ {
+  "section": "help",
+  "key": "HELP_BORDER_ALPHA",
+  "type": "int",
+  "group": "help",
+  "default": "255"
+ },
+ {
+  "section": "help",
+  "key": "HELP_CONTENT",
+  "type": "hex",
+  "group": "help",
+  "default": "A5B2B5"
+ },
+ {
+  "section": "help",
+  "key": "HELP_TITLE",
+  "type": "hex",
+  "group": "help",
+  "default": "F7E318"
+ },
+ {
+  "section": "help",
+  "key": "HELP_RADIUS",
+  "type": "int",
+  "group": "help",
+  "default": "3"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_BACKGROUND",
+  "type": "hex",
+  "group": "dialogue",
+  "default": "282525"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "dialogue",
+  "default": "255"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_BORDER",
+  "type": "hex",
+  "group": "dialogue",
+  "default": "100808"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_BORDER_ALPHA",
+  "type": "int",
+  "group": "dialogue",
+  "default": "255"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_TITLE",
+  "type": "hex",
+  "group": "dialogue",
+  "default": "F7E318"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_CONTENT",
+  "type": "hex",
+  "group": "dialogue",
+  "default": "A5B2B5"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_OPTION",
+  "type": "hex",
+  "group": "dialogue",
+  "default": "282525"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_DIM_ALPHA",
+  "type": "int",
+  "group": "dialogue",
+  "default": "128"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_SELECTION",
+  "type": "hex",
+  "group": "dialogue",
+  "default": "F7E318"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_SELECTION_ALPHA",
+  "type": "int",
+  "group": "dialogue",
+  "default": "255"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_RADIUS_MAIN",
+  "type": "int",
+  "group": "dialogue",
+  "default": "3"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_RADIUS_SELECTED",
+  "type": "int",
+  "group": "dialogue",
+  "default": "0"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_SHADOW_COLOUR",
+  "type": "hex",
+  "group": "dialogue",
+  "default": "000000"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_SHADOW_ALPHA",
+  "type": "int",
+  "group": "dialogue",
+  "default": "255",
+  "min": 0,
+  "max": 255
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_SHADOW_X_OFFSET",
+  "type": "int",
+  "group": "dialogue",
+  "default": "2"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_SHADOW_Y_OFFSET",
+  "type": "int",
+  "group": "dialogue",
+  "default": "2"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_SHADOW_COLOUR_FOCUS",
+  "type": "hex",
+  "group": "dialogue",
+  "default": "222222"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_SHADOW_ALPHA_FOCUS",
+  "type": "int",
+  "group": "dialogue",
+  "default": "96",
+  "min": 0,
+  "max": 255
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_SHADOW_X_OFFSET_FOCUS",
+  "type": "int",
+  "group": "dialogue",
+  "default": "2"
+ },
+ {
+  "section": "dialogue",
+  "key": "DIALOGUE_SHADOW_Y_OFFSET_FOCUS",
+  "type": "int",
+  "group": "dialogue",
+  "default": "2"
+ },
+ {
+  "section": "navigation",
+  "key": "ALIGNMENT",
+  "type": "uint",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "SPACING",
+  "type": "uint",
+  "group": "navigation",
+  "default": "5"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_LR_GLYPH",
+  "type": "hex",
+  "group": "navigation",
+  "default": "F7E318"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_LR_GLYPH_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_LR_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_LR_TEXT",
+  "type": "hex",
+  "group": "navigation",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_LR_TEXT_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_UD_GLYPH",
+  "type": "hex",
+  "group": "navigation",
+  "default": "F7E318"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_UD_GLYPH_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_UD_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_UD_TEXT",
+  "type": "hex",
+  "group": "navigation",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_UD_TEXT_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_A_GLYPH",
+  "type": "hex",
+  "group": "navigation",
+  "default": "F7E318"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_A_GLYPH_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_A_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_A_TEXT",
+  "type": "hex",
+  "group": "navigation",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_A_TEXT_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_B_GLYPH",
+  "type": "hex",
+  "group": "navigation",
+  "default": "F7E318"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_B_GLYPH_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_B_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_B_TEXT",
+  "type": "hex",
+  "group": "navigation",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_B_TEXT_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_C_GLYPH",
+  "type": "hex",
+  "group": "navigation",
+  "default": "F7E318"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_C_GLYPH_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_C_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_C_TEXT",
+  "type": "hex",
+  "group": "navigation",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_C_TEXT_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_X_GLYPH",
+  "type": "hex",
+  "group": "navigation",
+  "default": "F7E318"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_X_GLYPH_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_X_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_X_TEXT",
+  "type": "hex",
+  "group": "navigation",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_X_TEXT_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_Y_GLYPH",
+  "type": "hex",
+  "group": "navigation",
+  "default": "F7E318"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_Y_GLYPH_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_Y_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_Y_TEXT",
+  "type": "hex",
+  "group": "navigation",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_Y_TEXT_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_Z_GLYPH",
+  "type": "hex",
+  "group": "navigation",
+  "default": "F7E318"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_Z_GLYPH_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_Z_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_Z_TEXT",
+  "type": "hex",
+  "group": "navigation",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_Z_TEXT_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_MENU_GLYPH",
+  "type": "hex",
+  "group": "navigation",
+  "default": "F7E318"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_MENU_GLYPH_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_MENU_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_MENU_TEXT",
+  "type": "hex",
+  "group": "navigation",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "navigation",
+  "key": "NAV_MENU_TEXT_ALPHA",
+  "type": "int",
+  "group": "navigation",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "NAVIGATION_TYPE",
+  "type": "int",
+  "group": "grid",
+  "default": "2"
+ },
+ {
+  "section": "grid",
+  "key": "BACKGROUND",
+  "type": "hex",
+  "group": "grid",
+  "default": "C69200"
+ },
+ {
+  "section": "grid",
+  "key": "BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "ALIGNMENT",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "ALIGNMENT_X_OFFSET",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "ALIGNMENT_Y_OFFSET",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "LOCATION_X",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "LOCATION_Y",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "COLUMN_COUNT",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "COLUMN_PADDING",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "ROW_COUNT",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CAROUSEL_FADE",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "LAYOUT_SLOT_GAP",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_ANIMATION_TIME",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "ROW_PADDING",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_ALIGNMENT",
+  "type": "int",
+  "group": "grid",
+  "default_expr": "LV_ALIGN_BOTTOM_MID"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_WIDTH",
+  "type": "int",
+  "group": "grid",
+  "default_expr": "(int16_t) (device->mux.width * .8)"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_HEIGHT",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_OFFSET_X",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_OFFSET_Y",
+  "type": "int",
+  "group": "grid",
+  "default_expr": "(int16_t) -(theme->footer.height * 2)"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_RADIUS",
+  "type": "int",
+  "group": "grid",
+  "default": "10"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_BORDER_WIDTH",
+  "type": "int",
+  "group": "grid",
+  "default": "5"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_BORDER",
+  "type": "hex",
+  "group": "grid",
+  "default": "F7E318"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_BORDER_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_BACKGROUND",
+  "type": "hex",
+  "group": "grid",
+  "default": "F7E318"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_COLOR",
+  "type": "hex",
+  "group": "grid",
+  "default": "F7E318"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_START",
+  "type": "int",
+  "group": "grid",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_STOP",
+  "type": "int",
+  "group": "grid",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_DIRECTION",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_SHADOW",
+  "type": "hex",
+  "group": "grid",
+  "default": "000000"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_SHADOW_WIDTH",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_SHADOW_X_OFFSET",
+  "type": "int",
+  "group": "grid",
+  "default": "10"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_SHADOW_Y_OFFSET",
+  "type": "int",
+  "group": "grid",
+  "default": "10"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_LABEL_LONG_MODE",
+  "type": "int",
+  "group": "grid",
+  "default_expr": "LV_LABEL_LONG_WRAP"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_TEXT",
+  "type": "hex",
+  "group": "grid",
+  "default": "100808"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_TEXT_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_TEXT_ALIGNMENT",
+  "type": "int",
+  "group": "grid",
+  "default_expr": "LV_TEXT_ALIGN_CENTER"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_TEXT_LINE_SPACING",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_TEXT_PADDING_BOTTOM",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_TEXT_PADDING_LEFT",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_TEXT_PADDING_RIGHT",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CURRENT_ITEM_LABEL_TEXT_PADDING_TOP",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "ROW_HEIGHT",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "COLUMN_WIDTH",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_COLUMN_ALIGN",
+  "type": "int",
+  "group": "grid",
+  "default_expr": "LV_GRID_ALIGN_CENTER"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_ROW_ALIGN",
+  "type": "int",
+  "group": "grid",
+  "default_expr": "LV_GRID_ALIGN_CENTER"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_WIDTH",
+  "type": "int",
+  "group": "grid",
+  "default": "200"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_HEIGHT",
+  "type": "int",
+  "group": "grid",
+  "default": "200"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_RADIUS",
+  "type": "int",
+  "group": "grid",
+  "default": "10"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_CLIP_CORNER",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_BORDER_WIDTH",
+  "type": "int",
+  "group": "grid",
+  "default": "5"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_IMAGE_PADDING_TOP",
+  "type": "int",
+  "group": "grid",
+  "default": "5"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_TEXT_PADDING_BOTTOM",
+  "type": "int",
+  "group": "grid",
+  "default": "5"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_TEXT_PADDING_SIDE",
+  "type": "int",
+  "group": "grid",
+  "default": "5"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_TEXT_LINE_SPACING",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_LABEL_LONG_MODE",
+  "type": "int",
+  "group": "grid",
+  "default_expr": "LV_LABEL_LONG_WRAP"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_SHADOW",
+  "type": "hex",
+  "group": "grid",
+  "default": "000000"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_SHADOW_WIDTH",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_SHADOW_X_OFFSET",
+  "type": "int",
+  "group": "grid",
+  "default": "10"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_SHADOW_Y_OFFSET",
+  "type": "int",
+  "group": "grid",
+  "default": "10"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_BACKGROUND",
+  "type": "hex",
+  "group": "grid",
+  "default": "C69200"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_BACKGROUND_GRADIENT_COLOR",
+  "type": "hex",
+  "group": "grid",
+  "default": "C69200"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_BACKGROUND_GRADIENT_START",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_BACKGROUND_GRADIENT_STOP",
+  "type": "int",
+  "group": "grid",
+  "default": "200"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_BACKGROUND_GRADIENT_DIRECTION",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_BORDER",
+  "type": "hex",
+  "group": "grid",
+  "default": "C69200"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_BORDER_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_IMAGE_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_IMAGE_RECOLOUR",
+  "type": "hex",
+  "group": "grid",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_IMAGE_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_TEXT",
+  "type": "hex",
+  "group": "grid",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_DEFAULT_TEXT_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_BACKGROUND",
+  "type": "hex",
+  "group": "grid",
+  "default": "F7E318"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_BACKGROUND_GRADIENT_COLOR",
+  "type": "hex",
+  "group": "grid",
+  "default": "F7E318"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_BACKGROUND_GRADIENT_START",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_BACKGROUND_GRADIENT_STOP",
+  "type": "int",
+  "group": "grid",
+  "default": "200"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_BACKGROUND_GRADIENT_DIRECTION",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_BORDER",
+  "type": "hex",
+  "group": "grid",
+  "default": "F7E318"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_BORDER_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_IMAGE_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_IMAGE_RECOLOUR",
+  "type": "hex",
+  "group": "grid",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_IMAGE_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_TEXT",
+  "type": "hex",
+  "group": "grid",
+  "default": "100808"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_TEXT_ALPHA",
+  "type": "int",
+  "group": "grid",
+  "default": "255"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_GLOW",
+  "type": "hex",
+  "group": "grid",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_GLOW_WIDTH",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "grid",
+  "key": "CELL_FOCUS_GLOW_PULSE",
+  "type": "int",
+  "group": "grid",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_RADIUS",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_ROTATE_X",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_ROTATE_Y",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_PERSPECTIVE",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FADE",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_BACKGROUND",
+  "type": "hex",
+  "group": "list",
+  "default": "C69200"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "255"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_GRADIENT_START",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_GRADIENT_STOP",
+  "type": "int",
+  "group": "list",
+  "default": "200"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_GRADIENT_DIRECTION",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_BORDER_WIDTH",
+  "type": "int",
+  "group": "list",
+  "default": "5"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_BORDER_SIDE",
+  "type": "int",
+  "group": "list",
+  "default_expr": "LV_BORDER_SIDE_LEFT"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_INDICATOR",
+  "type": "hex",
+  "group": "list",
+  "default": "A5B2B5"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_INDICATOR_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "255"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_TEXT",
+  "type": "hex",
+  "group": "list",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_TEXT_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "255"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_GLYPH_PAD_LEFT",
+  "type": "int",
+  "group": "list",
+  "default": "5"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_GLYPH_PAD_RIGHT",
+  "type": "int",
+  "group": "list",
+  "default": "6"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_GLYPH_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "255"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_GLYPH_RECOLOUR",
+  "type": "hex",
+  "group": "list",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_LABEL_LONG_MODE",
+  "type": "int",
+  "group": "list",
+  "default_expr": "LV_LABEL_LONG_SCROLL_CIRCULAR"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_SHADOW_COLOUR",
+  "type": "hex",
+  "group": "list",
+  "default": "000000"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_SHADOW_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "255",
+  "min": 0,
+  "max": 255
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_SHADOW_X_OFFSET",
+  "type": "int",
+  "group": "list",
+  "default": "2"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DEFAULT_SHADOW_Y_OFFSET",
+  "type": "int",
+  "group": "list",
+  "default": "2"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DISABLED_TEXT",
+  "type": "hex",
+  "group": "list",
+  "default": "808080"
+ },
+ {
+  "section": "list",
+  "key": "LIST_DISABLED_TEXT_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "255"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_BACKGROUND",
+  "type": "hex",
+  "group": "list",
+  "default": "F7E318"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "255"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_GRADIENT_START",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_GRADIENT_STOP",
+  "type": "int",
+  "group": "list",
+  "default": "200"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_GRADIENT_DIRECTION",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_BORDER_WIDTH",
+  "type": "int",
+  "group": "list",
+  "default": "5"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_BORDER_SIDE",
+  "type": "int",
+  "group": "list",
+  "default_expr": "LV_BORDER_SIDE_LEFT"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_INDICATOR",
+  "type": "hex",
+  "group": "list",
+  "default": "F7E318"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_INDICATOR_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "255"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_TEXT",
+  "type": "hex",
+  "group": "list",
+  "default": "100808"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_TEXT_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "255"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_GLYPH_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "255"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_GLYPH_RECOLOUR",
+  "type": "hex",
+  "group": "list",
+  "default": "100808"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_GLYPH_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "0"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_SHADOW_COLOUR",
+  "type": "hex",
+  "group": "list",
+  "default": "222222"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_SHADOW_ALPHA",
+  "type": "int",
+  "group": "list",
+  "default": "96",
+  "min": 0,
+  "max": 255
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_SHADOW_X_OFFSET",
+  "type": "int",
+  "group": "list",
+  "default": "2"
+ },
+ {
+  "section": "list",
+  "key": "LIST_FOCUS_SHADOW_Y_OFFSET",
+  "type": "int",
+  "group": "list",
+  "default": "2"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_LIST_ALPHA",
+  "type": "int",
+  "group": "image_list",
+  "default": "255"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_LIST_RADIUS",
+  "type": "int",
+  "group": "image_list",
+  "default": "3"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_LIST_RECOLOUR",
+  "type": "hex",
+  "group": "image_list",
+  "default": "F7E318"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_LIST_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "image_list",
+  "default": "255"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_LIST_PAD_TOP",
+  "type": "int",
+  "group": "image_list",
+  "default": "0"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_LIST_PAD_BOTTOM",
+  "type": "int",
+  "group": "image_list",
+  "default": "0"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_LIST_PAD_LEFT",
+  "type": "int",
+  "group": "image_list",
+  "default": "0"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_LIST_PAD_RIGHT",
+  "type": "int",
+  "group": "image_list",
+  "default": "0"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_PREVIEW_ALPHA",
+  "type": "int",
+  "group": "image_list",
+  "default": "255"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_PREVIEW_RADIUS",
+  "type": "int",
+  "group": "image_list",
+  "default": "3"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_PREVIEW_RECOLOUR",
+  "type": "hex",
+  "group": "image_list",
+  "default": "F7E318"
+ },
+ {
+  "section": "image_list",
+  "key": "IMAGE_PREVIEW_RECOLOUR_ALPHA",
+  "type": "int",
+  "group": "image_list",
+  "default": "255"
+ },
+ {
+  "section": "charging",
+  "key": "CHARGER_BACKGROUND",
+  "type": "hex",
+  "group": "charging",
+  "default": "282525"
+ },
+ {
+  "section": "charging",
+  "key": "CHARGER_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "charging",
+  "default": "255"
+ },
+ {
+  "section": "charging",
+  "key": "CHARGER_TEXT",
+  "type": "hex",
+  "group": "charging",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "charging",
+  "key": "CHARGER_TEXT_ALPHA",
+  "type": "int",
+  "group": "charging",
+  "default": "255"
+ },
+ {
+  "section": "charging",
+  "key": "CHARGER_Y_POS",
+  "type": "int",
+  "group": "charging",
+  "default": "0"
+ },
+ {
+  "section": "verbose",
+  "key": "VERBOSE_BOOT_BACKGROUND",
+  "type": "hex",
+  "group": "verbose",
+  "default": "000000"
+ },
+ {
+  "section": "verbose",
+  "key": "VERBOSE_BOOT_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "verbose",
+  "default": "255"
+ },
+ {
+  "section": "verbose",
+  "key": "VERBOSE_BOOT_TEXT",
+  "type": "hex",
+  "group": "verbose",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "verbose",
+  "key": "VERBOSE_BOOT_TEXT_ALPHA",
+  "type": "int",
+  "group": "verbose",
+  "default": "255"
+ },
+ {
+  "section": "verbose",
+  "key": "VERBOSE_BOOT_Y_POS",
+  "type": "int",
+  "group": "verbose",
+  "default": "0"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_BACKGROUND",
+  "type": "hex",
+  "group": "keyboard",
+  "default": "100808"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "keyboard",
+  "default": "255"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_BORDER",
+  "type": "hex",
+  "group": "keyboard",
+  "default": "100808"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_BORDER_ALPHA",
+  "type": "int",
+  "group": "keyboard",
+  "default": "255"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_RADIUS",
+  "type": "int",
+  "group": "keyboard",
+  "default": "3"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_TEXT",
+  "type": "hex",
+  "group": "keyboard",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_TEXT_ALPHA",
+  "type": "int",
+  "group": "keyboard",
+  "default": "255"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_TEXT_FOCUS",
+  "type": "hex",
+  "group": "keyboard",
+  "default": "100808"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_TEXT_FOCUS_ALPHA",
+  "type": "int",
+  "group": "keyboard",
+  "default": "255"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_BACKGROUND",
+  "type": "hex",
+  "group": "keyboard",
+  "default": "282525"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "keyboard",
+  "default": "255"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_BACKGROUND_FOCUS",
+  "type": "hex",
+  "group": "keyboard",
+  "default": "F7E318"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_BACKGROUND_FOCUS_ALPHA",
+  "type": "int",
+  "group": "keyboard",
+  "default": "255"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_BORDER",
+  "type": "hex",
+  "group": "keyboard",
+  "default": "282525"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_BORDER_ALPHA",
+  "type": "int",
+  "group": "keyboard",
+  "default": "255"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_BORDER_FOCUS",
+  "type": "hex",
+  "group": "keyboard",
+  "default": "F7E318"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_BORDER_FOCUS_ALPHA",
+  "type": "int",
+  "group": "keyboard",
+  "default": "255"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_RADIUS",
+  "type": "int",
+  "group": "keyboard",
+  "default": "3"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_SHADOW_COLOUR",
+  "type": "hex",
+  "group": "keyboard",
+  "default": "000000"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_SHADOW_ALPHA",
+  "type": "int",
+  "group": "keyboard",
+  "default": "255",
+  "min": 0,
+  "max": 255
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_SHADOW_X_OFFSET",
+  "type": "int",
+  "group": "keyboard",
+  "default": "2"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_SHADOW_Y_OFFSET",
+  "type": "int",
+  "group": "keyboard",
+  "default": "2"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_SHADOW_COLOUR_FOCUS",
+  "type": "hex",
+  "group": "keyboard",
+  "default": "222222"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_SHADOW_ALPHA_FOCUS",
+  "type": "int",
+  "group": "keyboard",
+  "default": "96",
+  "min": 0,
+  "max": 255
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_SHADOW_X_OFFSET_FOCUS",
+  "type": "int",
+  "group": "keyboard",
+  "default": "2"
+ },
+ {
+  "section": "keyboard",
+  "key": "OSK_ITEM_SHADOW_Y_OFFSET_FOCUS",
+  "type": "int",
+  "group": "keyboard",
+  "default": "2"
+ },
+ {
+  "section": "notification",
+  "key": "MSG_BACKGROUND",
+  "type": "hex",
+  "group": "notification",
+  "default": "100808"
+ },
+ {
+  "section": "notification",
+  "key": "MSG_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "notification",
+  "default": "255"
+ },
+ {
+  "section": "notification",
+  "key": "MSG_BORDER",
+  "type": "hex",
+  "group": "notification",
+  "default": "100808"
+ },
+ {
+  "section": "notification",
+  "key": "MSG_BORDER_ALPHA",
+  "type": "int",
+  "group": "notification",
+  "default": "255"
+ },
+ {
+  "section": "notification",
+  "key": "MSG_RADIUS",
+  "type": "int",
+  "group": "notification",
+  "default": "3"
+ },
+ {
+  "section": "notification",
+  "key": "MSG_TEXT",
+  "type": "hex",
+  "group": "notification",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "notification",
+  "key": "MSG_TEXT_ALPHA",
+  "type": "int",
+  "group": "notification",
+  "default": "255"
+ },
+ {
+  "section": "notification",
+  "key": "MSG_LEVEL_SUCCESS",
+  "type": "hex",
+  "group": "notification",
+  "default": "4D9E4D"
+ },
+ {
+  "section": "notification",
+  "key": "MSG_LEVEL_WARNING",
+  "type": "hex",
+  "group": "notification",
+  "default": "D9A33A"
+ },
+ {
+  "section": "notification",
+  "key": "MSG_LEVEL_ERROR",
+  "type": "hex",
+  "group": "notification",
+  "default": "C24B4B"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_WIDTH",
+  "type": "int",
+  "group": "bar",
+  "default_expr": "(int16_t) (device->mux.width - 25)"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_HEIGHT",
+  "type": "int",
+  "group": "bar",
+  "default": "42"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_BACKGROUND",
+  "type": "hex",
+  "group": "bar",
+  "default": "100808"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "bar",
+  "default": "255"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_BORDER",
+  "type": "hex",
+  "group": "bar",
+  "default": "100808"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_BORDER_ALPHA",
+  "type": "int",
+  "group": "bar",
+  "default": "255"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_RADIUS",
+  "type": "int",
+  "group": "bar",
+  "default": "3"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_PROGRESS_WIDTH",
+  "type": "int",
+  "group": "bar",
+  "default_expr": "(int16_t) (device->mux.width - 90)"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_PROGRESS_HEIGHT",
+  "type": "int",
+  "group": "bar",
+  "default": "16"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_PROGRESS_BACKGROUND",
+  "type": "hex",
+  "group": "bar",
+  "default": "7E730C"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_PROGRESS_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "bar",
+  "default": "255"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_PROGRESS_ACTIVE_BACKGROUND",
+  "type": "hex",
+  "group": "bar",
+  "default": "F7E318"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_PROGRESS_ACTIVE_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "bar",
+  "default": "255"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_PROGRESS_RADIUS",
+  "type": "int",
+  "group": "bar",
+  "default": "3"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_ICON",
+  "type": "hex",
+  "group": "bar",
+  "default": "F7E318"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_ICON_ALPHA",
+  "type": "int",
+  "group": "bar",
+  "default": "255"
+ },
+ {
+  "section": "bar",
+  "key": "BAR_Y_POS",
+  "type": "int",
+  "group": "bar",
+  "default_expr": "(int16_t) (device->mux.height - 96)"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_TEXT",
+  "type": "hex",
+  "group": "roll",
+  "default": "7E730C"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_TEXT_ALPHA",
+  "type": "int",
+  "group": "roll",
+  "default": "255"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_BACKGROUND",
+  "type": "hex",
+  "group": "roll",
+  "default": "100808"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "roll",
+  "default": "255"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_RADIUS",
+  "type": "int",
+  "group": "roll",
+  "default": "3"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_SELECT_TEXT",
+  "type": "hex",
+  "group": "roll",
+  "default": "F7E318"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_SELECT_TEXT_ALPHA",
+  "type": "int",
+  "group": "roll",
+  "default": "255"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_SELECT_BACKGROUND",
+  "type": "hex",
+  "group": "roll",
+  "default": "7E730C"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_SELECT_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "roll",
+  "default": "255"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_SELECT_RADIUS",
+  "type": "int",
+  "group": "roll",
+  "default": "3"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_BORDER_COLOUR",
+  "type": "hex",
+  "group": "roll",
+  "default": "100808"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_BORDER_ALPHA",
+  "type": "int",
+  "group": "roll",
+  "default": "255"
+ },
+ {
+  "section": "roll",
+  "key": "ROLL_BORDER_RADIUS",
+  "type": "int",
+  "group": "roll",
+  "default": "255"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_ALIGNMENT",
+  "type": "uint",
+  "group": "counter",
+  "default": "0"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_PADDING_AROUND",
+  "type": "int",
+  "group": "counter",
+  "default": "5"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_PADDING_SIDE",
+  "type": "int",
+  "group": "counter",
+  "default": "15"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_PADDING_TOP",
+  "type": "int",
+  "group": "counter",
+  "default": "0"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_BORDER_COLOUR",
+  "type": "hex",
+  "group": "counter",
+  "default": "100808"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_BORDER_ALPHA",
+  "type": "int",
+  "group": "counter",
+  "default": "0"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_BORDER_WIDTH",
+  "type": "int",
+  "group": "counter",
+  "default": "2"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_RADIUS",
+  "type": "int",
+  "group": "counter",
+  "default": "0"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_BACKGROUND",
+  "type": "hex",
+  "group": "counter",
+  "default": "100808"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_BACKGROUND_ALPHA",
+  "type": "int",
+  "group": "counter",
+  "default": "0"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_TEXT",
+  "type": "hex",
+  "group": "counter",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_TEXT_ALPHA",
+  "type": "int",
+  "group": "counter",
+  "default": "0"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_TEXT_FADE_TIME",
+  "type": "int",
+  "group": "counter",
+  "default": "0"
+ },
+ {
+  "section": "counter",
+  "key": "COUNTER_TEXT_SEPARATOR",
+  "type": "str",
+  "group": "counter",
+  "default": " / "
+ },
+ {
+  "section": "misc",
+  "key": "STATIC_ALIGNMENT",
+  "type": "int",
+  "group": "misc",
+  "default": "255"
+ },
+ {
+  "section": "misc",
+  "key": "CONTENT_ITEM_COUNT",
+  "type": "int",
+  "group": "misc",
+  "default": "11"
+ },
+ {
+  "section": "misc",
+  "key": "CONTENT_ITEM_HEIGHT",
+  "type": "int",
+  "group": "misc",
+  "default": "0"
+ },
+ {
+  "section": "misc",
+  "key": "CONTENT_ITEM_SPACING",
+  "type": "int",
+  "group": "misc",
+  "default": "2",
+  "min": 0
+ },
+ {
+  "section": "misc",
+  "key": "CONTENT_SIZE_TO_CONTENT",
+  "type": "int",
+  "group": "misc",
+  "default": "0"
+ },
+ {
+  "section": "misc",
+  "key": "CONTENT_ALIGNMENT",
+  "type": "int",
+  "group": "misc",
+  "default": "0"
+ },
+ {
+  "section": "misc",
+  "key": "CONTENT_PADDING_LEFT",
+  "type": "int",
+  "group": "misc",
+  "default": "0"
+ },
+ {
+  "section": "misc",
+  "key": "CONTENT_PADDING_TOP",
+  "type": "int",
+  "group": "misc",
+  "default": "0"
+ },
+ {
+  "section": "misc",
+  "key": "CONTENT_HEIGHT",
+  "type": "int",
+  "group": "misc",
+  "default_expr": "(int16_t) (device->mux.height - theme->header.height - theme->footer.height - 4)"
+ },
+ {
+  "section": "misc",
+  "key": "ANIMATED_BACKGROUND",
+  "type": "int",
+  "group": "misc",
+  "default": "0"
+ },
+ {
+  "section": "misc",
+  "key": "RANDOM_BACKGROUND",
+  "type": "int",
+  "group": "misc",
+  "default": "0"
+ },
+ {
+  "section": "misc",
+  "key": "IMAGE_OVERLAY",
+  "type": "int",
+  "group": "misc",
+  "default": "0"
+ },
+ {
+  "section": "misc",
+  "key": "NAVIGATION_TYPE",
+  "type": "int",
+  "group": "misc",
+  "default": "0"
+ },
+ {
+  "section": "misc",
+  "key": "MENU_STYLE",
+  "type": "int",
+  "group": "misc",
+  "default": "-1"
+ },
+ {
+  "section": "misc",
+  "key": "MENU_STYLE_NAME",
+  "type": "str",
+  "group": "misc"
+ },
+ {
+  "section": "misc",
+  "key": "ANTIALIASING",
+  "type": "int",
+  "group": "misc",
+  "default": "1"
+ },
+ {
+  "section": "misc",
+  "key": "LABEL_WIDTH",
+  "type": "int",
+  "group": "misc",
+  "default": "57"
+ },
+ {
+  "section": "misc",
+  "key": "PEEK_OPACITY",
+  "type": "int",
+  "group": "misc",
+  "default": "48"
+ },
+ {
+  "section": "glyph",
+  "key": "LIST",
+  "type": "int",
+  "group": "glyph",
+  "default": "0"
+ },
+ {
+  "section": "glyph",
+  "key": "FOOTER",
+  "type": "int",
+  "group": "glyph",
+  "default": "0"
+ },
+ {
+  "section": "glyph",
+  "key": "HEADER",
+  "type": "int",
+  "group": "glyph",
+  "default": "0"
+ },
+ {
+  "section": "glyph",
+  "key": "GRID",
+  "type": "int",
+  "group": "glyph",
+  "default": "0"
+ },
+ {
+  "section": "terminal",
+  "key": "FONT_SIZE",
+  "type": "str",
+  "group": "terminal",
+  "default": "16"
+ },
+ {
+  "section": "terminal",
+  "key": "FOREGROUND",
+  "type": "str",
+  "group": "terminal",
+  "default": "FFFFFF"
+ },
+ {
+  "section": "terminal",
+  "key": "BACKGROUND",
+  "type": "str",
+  "group": "terminal",
+  "default": "000000"
+ },
+ {
+  "section": "sdl",
+  "key": "TEXTURE_BLEND_MODE",
+  "type": "int",
+  "group": "sdl",
+  "default": "1"
+ },
+ {
+  "section": "sdl",
+  "key": "DRAW_BLEND_MODE",
+  "type": "int",
+  "group": "sdl",
+  "default": "0"
+ },
+ {
+  "section": "sdl",
+  "key": "RENDER_OFFSET_X",
+  "type": "float",
+  "group": "sdl",
+  "default": "0.0"
+ },
+ {
+  "section": "sdl",
+  "key": "RENDER_OFFSET_Y",
+  "type": "float",
+  "group": "sdl",
+  "default": "0.0"
+ },
+ {
+  "section": "sdl",
+  "key": "SOLID_R",
+  "type": "int",
+  "group": "sdl",
+  "default": "0"
+ },
+ {
+  "section": "sdl",
+  "key": "SOLID_G",
+  "type": "int",
+  "group": "sdl",
+  "default": "0"
+ },
+ {
+  "section": "sdl",
+  "key": "SOLID_B",
+  "type": "int",
+  "group": "sdl",
+  "default": "0"
+ }
+]

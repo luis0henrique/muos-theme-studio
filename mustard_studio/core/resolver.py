@@ -1,0 +1,528 @@
+"""Effective-configuration and asset resolution, ported from the MustardOS frontend.
+
+References (frontend repository):
+* common/display/theme.c   load_theme(), load_scheme(), scale_theme(), get_alt_*()
+* common/ui/image.c        load_element_image_specifics(), load_image_specifics(),
+                           get_wallpaper_path(), load_static_image()
+* common/ui/common.c       load_glyph_icon()
+* common/ui/glyph.c        get_glyph_file()
+* common/ui/font.c         find_theme_font(), try_font_at(), get_font_size()
+* module/muxshare.c        resolve_grid_item_images()
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .constants import RESOLUTIONS, GLYPH_FORMATS, res_name
+from .ini_document import IniDocument
+from .project import ThemeProject
+from .scheme_schema import SchemeField, load_schema, parse_device_value
+from . import archive
+
+BUNDLED_DIR = Path(__file__).resolve().parents[2] / "resources" / "bundled"
+BUNDLED_THEME = BUNDLED_DIR / "MustardOS"
+BUNDLED_FONT = BUNDLED_DIR / "font" / "Noto Sans.ttf"
+
+
+@dataclass
+class Layer:
+    """One scheme layer in MustardOS precedence order (later wins)."""
+
+    kind: str            # global | default | module | json | alternative | alt-global | ...
+    path: str            # theme-relative path, or "<muxalt:Name>/..." for packaged alternatives
+    editable: bool = True
+    values: dict[tuple[str, str], str] = field(default_factory=dict)
+
+    @property
+    def label(self) -> str:
+        return f"{self.kind}: {self.path}"
+
+
+@dataclass
+class Effective:
+    field: SchemeField
+    value: object                  # parsed value as the device sees it
+    raw: str                       # INI text for the value
+    layer: Layer | None            # None = built-in default
+    problems: list[str] = field(default_factory=list)
+    shadowed: list[tuple[Layer, str]] = field(default_factory=list)
+
+    @property
+    def is_default(self) -> bool:
+        return self.layer is None
+
+
+@dataclass
+class ResolutionChoice:
+    """Theme resolution used for a target screen, and how it maps onto that screen.
+
+    scale_x/scale_y follow the device's Theme Scaling setting (display.c
+    update_render_state): 0 = no scaling, 1 = uniform scale with letterbox
+    (MustardOS default), 2 = stretch to the screen.
+    """
+    width: int
+    height: int
+    folder: str | None             # existing resolution folder used for lookups
+    scale_x: float = 1.0
+    scale_y: float = 1.0
+    reason: str = ""
+    status: str = "native"         # native | fallback | shared
+    zoom_x: float = 1.0            # scale_theme() zoom_width / zoom_height
+    zoom_y: float = 1.0
+
+    @property
+    def distorted(self) -> bool:
+        return abs(self.scale_x - self.scale_y) > 1e-6
+
+    @property
+    def dim(self) -> str:
+        return res_name(self.width, self.height)
+
+
+class ThemeView:
+    """Read-only virtual filesystem: theme files + an applied packaged alternative."""
+
+    def __init__(self, project: ThemeProject, muxalt_files: dict[str, bytes] | None = None,
+                 muxalt_name: str = ""):
+        self.project = project
+        self.muxalt = {k: v for k, v in (muxalt_files or {}).items()}
+        self.muxalt_lower = {k.lower(): k for k in self.muxalt}
+        self.muxalt_name = muxalt_name
+
+    def find(self, rel: str) -> str | None:
+        rel = rel.replace("\\", "/").strip("/")
+        if rel in self.muxalt:
+            return f"<muxalt:{self.muxalt_name}>/{rel}"
+        hit = self.muxalt_lower.get(rel.lower())
+        if hit:
+            return f"<muxalt:{self.muxalt_name}>/{hit}"
+        return self.project.find_nocase(rel)
+
+    def read(self, ref: str) -> bytes:
+        if ref.startswith("<muxalt:"):
+            return self.muxalt[ref.split(">/", 1)[1]]
+        return self.project.read_bytes(ref)
+
+    def dir_exists(self, rel: str) -> bool:
+        low = rel.lower().strip("/") + "/"
+        return self.project.dir_exists(rel) or any(k.startswith(low) for k in self.muxalt_lower)
+
+
+class ThemeResolver:
+    def __init__(self, project: ThemeProject, device_w: int = 720, device_h: int = 720,
+                 forced_resolution: str | None = None, alternative: str | None = None,
+                 language: str = "English", bundled_theme: Path | None = BUNDLED_THEME, theme_scaling: int = 1):
+        self.project = project
+        self.device_w, self.device_h = device_w, device_h
+        self.forced_resolution = forced_resolution
+        self.theme_scaling = theme_scaling
+        self.language = language
+        self.bundled_theme = bundled_theme if bundled_theme and Path(bundled_theme).is_dir() else None
+        self.schema = load_schema()
+        self.alternative = alternative if alternative is not None else self.active_alternative()
+        muxalt = self._load_muxalt(self.alternative)
+        self.view = ThemeView(project, muxalt, self.alternative or "")
+        self.choice = self.choose_resolution()
+        self._layer_cache: dict[str, list[Layer]] = {}
+        self._eff_cache: dict[str, dict[tuple[str, str], Effective]] = {}
+
+    # ----------------------------------------------------------- alternatives
+    def active_alternative(self) -> str:
+        text = self.project.get_text("active.txt")
+        if not text:
+            return ""
+        return text.splitlines()[0].replace("\r", "") if text.splitlines() else ""
+
+    def list_alternatives(self) -> list[tuple[str, str]]:
+        """[(name, kind)] where kind is ini | muxalt | folder | json."""
+        out: dict[str, str] = {}
+        for rel in self.project.list_files():
+            parts = rel.split("/")
+            if len(parts) == 2 and parts[0].lower() == "alternate":
+                stem, ext = os.path.splitext(parts[1])
+                if ext.lower() == ".ini":
+                    out.setdefault(stem, "ini")
+                elif ext.lower() == ".muxalt":
+                    out[stem] = "muxalt"
+                elif ext.lower() == ".json" and not any(stem.endswith(s) for s in
+                                                        ("_bootlogo", "_reboot", "_shutdown")):
+                    out.setdefault(stem, "json")
+            elif len(parts) > 2 and parts[0].lower() == "alternate" and parts[1].lower() != "rgb":
+                out.setdefault(parts[1], "folder")
+        return sorted(out.items(), key=lambda kv: kv[0].lower())
+
+    def _load_muxalt(self, name: str | None) -> dict[str, bytes]:
+        if not name:
+            return {}
+        hit = self.project.find_nocase(f"alternate/{name}.muxalt")
+        if not hit:
+            return {}
+        try:
+            return archive.read_zip_bytes(self.project.read_bytes(hit))
+        except Exception:
+            return {}
+
+    # ------------------------------------------------------------- resolution
+    def theme_resolution_folders(self) -> list[str]:
+        out = []
+        for w, h in RESOLUTIONS + [(320, 240), (1366, 768)]:
+            if self.view.dir_exists(res_name(w, h)):
+                out.append(res_name(w, h))
+        return out
+
+    def _scaled(self, dw: int, dh: int, name: str | None, reason: str, status: str) -> ResolutionChoice:
+        w, h = self.device_w, self.device_h
+        zx, zy = w / dw, h / dh
+        if w * dh == h * dw:
+            zoom = zx                                   # same aspect ratio: uniform
+        else:
+            zoom = min(zx, zy)
+        if self.theme_scaling == 0:
+            sx = sy = 1.0
+        elif self.theme_scaling == 2:
+            sx, sy = zx, zy
+        else:
+            sx = sy = zoom
+        return ResolutionChoice(dw, dh, name, sx, sy, reason, status, zx, zy)
+
+    def choose_resolution(self) -> ResolutionChoice:
+        """load_theme() + scale_theme(): which folder renders the target screen."""
+        w, h = self.device_w, self.device_h
+        if self.forced_resolution:
+            fw, fh = (int(x) for x in self.forced_resolution.split("x"))
+            if self.view.dir_exists(self.forced_resolution):
+                return self._scaled(fw, fh, self.forced_resolution,
+                                    "Theme resolution forced in the preview settings", "native"
+                                    if (fw, fh) == (w, h) else "fallback")
+        native = res_name(w, h)
+        if self.view.dir_exists(native):
+            return ResolutionChoice(w, h, native, 1.0, 1.0, "Theme provides this resolution", "native")
+        for dw, dh in RESOLUTIONS:
+            name = res_name(dw, dh)
+            if self.view.dir_exists(name) and w * dh == h * dw:
+                return self._scaled(dw, dh, name, f"No {native} folder: MustardOS scales {name} (same aspect "
+                                                  "ratio)", "fallback")
+        for dw, dh in RESOLUTIONS:
+            name = res_name(dw, dh)
+            if self.view.dir_exists(name):
+                return self._scaled(dw, dh, name, f"No {native} folder: MustardOS scales {name} (first "
+                                                  "available folder)", "fallback")
+        return ResolutionChoice(w, h, None, 1.0, 1.0, "Theme has no resolution folders; shared root files are "
+                                                      "laid out at this resolution", "shared")
+
+    @property
+    def width(self) -> int:
+        return self.choice.width
+
+    @property
+    def height(self) -> int:
+        return self.choice.height
+
+    @property
+    def dim_prefix(self) -> str:
+        return f"{self.choice.dim}/"
+
+    # ----------------------------------------------------------------- layers
+    def _ini_layer(self, kind: str, ref: str) -> Layer:
+        if ref.startswith("<muxalt:"):
+            doc = IniDocument.from_bytes(self.view.read(ref))
+            layer = Layer(kind, ref, editable=False)
+        else:
+            doc = self.project.get_ini(ref)
+            layer = Layer(kind, ref, editable=True)
+        if doc is not None:
+            layer.values = doc.as_dict()
+        return layer
+
+    def _scheme_ref(self, base: str, name: str) -> str | None:
+        prefix = f"{base}/" if base else ""
+        return self.view.find(f"{prefix}{self.dim_prefix}scheme/{name}.ini") or \
+            self.view.find(f"{prefix}scheme/{name}.ini")
+
+    def layers(self, module: str) -> list[Layer]:
+        if module in self._layer_cache:
+            return self._layer_cache[module]
+        out: list[Layer] = []
+        for kind, name in (("global", "global"), ("default", "default"), ("module", module)):
+            ref = self._scheme_ref("", name)
+            if ref:
+                out.append(self._ini_layer(kind, ref))
+        json_layer = self._json_layer("", module, "theme.json")
+        if json_layer:
+            out.append(json_layer)
+        if out and self.alternative:
+            alt_ini = self.view.find(f"alternate/{self.alternative}.ini")
+            if alt_ini:
+                out.append(self._ini_layer("alternative", alt_ini))
+            alt_json = self.view.find(f"alternate/{self.alternative}.json")
+            if alt_json:
+                layer = self._json_layer_from(alt_json, module, "alternative-json")
+                if layer:
+                    out.append(layer)
+            base = f"alternate/{self.alternative}"
+            if self.view.dir_exists(base):
+                for kind, name in (("alt-global", "global"), ("alt-default", "default"), ("alt-module", module)):
+                    ref = self._scheme_ref(base, name)
+                    if ref:
+                        out.append(self._ini_layer(kind, ref))
+        self._layer_cache[module] = out
+        return out
+
+    def _json_layer(self, base: str, module: str, filename: str) -> Layer | None:
+        prefix = f"{base}/" if base else ""
+        ref = self.view.find(f"{prefix}{self.dim_prefix}{filename}") or self.view.find(f"{prefix}{filename}")
+        return self._json_layer_from(ref, module, "theme.json") if ref else None
+
+    def _json_layer_from(self, ref: str, module: str, kind: str) -> Layer | None:
+        try:
+            root = json.loads(self.view.read(ref).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return None
+        layer = Layer(kind, ref, editable=False)
+        from .theme_json import json_scheme_values
+        layer.values = json_scheme_values(root, module, self.schema)
+        return layer
+
+    # -------------------------------------------------------------- effective
+    def effective(self, module: str) -> dict[tuple[str, str], Effective]:
+        if module in self._eff_cache:
+            return self._eff_cache[module]
+        layers = self.layers(module)
+        result: dict[tuple[str, str], Effective] = {}
+        header_h = footer_h = 42
+        for f in self.schema.fields:
+            default = f.default_for(self.width, self.height, header_h, footer_h)
+            dval, _ = parse_device_value(f, default) if default is not None else (None, None)
+            eff = Effective(f, dval, default or "", None)
+            for layer in layers:
+                raw = layer.values.get(f.ident)
+                if raw is None:
+                    continue
+                val, problem = parse_device_value(f, raw)
+                if val is None:
+                    eff.problems.append(f"{layer.path}: {problem}")
+                    continue
+                if eff.layer is not None:
+                    eff.shadowed.append((eff.layer, eff.raw))
+                eff.value, eff.raw, eff.layer = val, raw.strip() if f.type != "str" else raw, layer
+                if problem:
+                    eff.problems.append(f"{layer.path}: {problem}")
+            result[f.ident] = eff
+        self._eff_cache[module] = result
+        return result
+
+    def value(self, module: str, section: str, key: str, fallback=None):
+        eff = self.effective(module).get((section, key))
+        return fallback if eff is None or eff.value is None else eff.value
+
+    def unknown_keys(self, module: str) -> list[tuple[Layer, str, str]]:
+        out = []
+        for layer in self.layers(module):
+            for (sec, key) in layer.values:
+                if not self.schema.is_known(sec, key):
+                    out.append((layer, sec, key))
+        return out
+
+    # -------------------------------------------------------------- write target
+    def edit_target(self, module: str, section: str, key: str, policy: str = "source") -> str:
+        """Choose which file an edit of (section, key) should go into.
+
+        policy:
+          source  - the editable file that currently provides the value; if the
+                    value comes from a read-only layer or the default, the
+                    screen file in use (or global.ini) is chosen
+          module  - this screen's file at the active resolution folder
+          default - default.ini at the active resolution folder
+          global  - scheme/global.ini at the root
+        """
+        eff = self.effective(module).get((section, key))
+        dim = self.choice.folder
+        if policy == "source" and eff and eff.layer and eff.layer.editable:
+            return eff.layer.path
+        if policy == "global":
+            return self._scheme_ref("", "global") or "scheme/global.ini"
+        name = "default" if policy == "default" else module
+        existing = self._scheme_ref("", name)
+        if existing and not existing.startswith("<"):
+            return existing
+        if policy == "source":
+            # prefer an existing default/global file that the theme already uses
+            for layer in reversed(self.layers(module)):
+                if layer.editable and layer.kind in ("module", "default", "global"):
+                    return layer.path
+        return f"{dim}/scheme/{name}.ini" if dim else f"scheme/{name}.ini"
+
+    # ------------------------------------------------------------------ assets
+    def _dims(self) -> list[str]:
+        return [self.dim_prefix, ""]
+
+    def image_specifics(self, program: str, image_type: str, ext: str, dims: list[str] | None = None) -> str | None:
+        """load_image_specifics(): checked for the resolution folder, then the root."""
+        lang = self.language
+        for dim in (dims if dims is not None else self._dims()):
+            for pat in (f"{dim}image/{image_type}.{ext}",
+                        f"{dim}image/{lang}/{image_type}/{program}.{ext}",
+                        f"{dim}image/{image_type}/{program}.{ext}",
+                        f"{dim}image/{lang}/{image_type}/default.{ext}",
+                        f"{dim}image/{image_type}/default.{ext}"):
+                hit = self.view.find(pat)
+                if hit:
+                    return hit
+        return None
+
+    def element_image(self, program: str, image_type: str, element: str, fallback: str, ext: str) -> str | None:
+        """load_element_image_specifics()."""
+        lang = self.language
+        for dim in self._dims():
+            for pat in ("{dim}image/{lang}/{t}/{p}/{e}.{x}", "{dim}image/{t}/{p}/{e}.{x}"):
+                for el in (element, fallback):
+                    hit = self.view.find(pat.format(dim=dim, lang=lang, t=image_type, p=program, e=el, x=ext))
+                    if hit:
+                        return hit
+        return None
+
+    def wallpaper(self, program: str, element: str = "default") -> str | None:
+        """Static wallpaper path (video wallpapers are reported separately)."""
+        art_element = element if program == "muxlaunch" else "default"
+        hit = self.element_image(program, "wall", art_element, "default", "png")
+        if hit:
+            return hit
+        return self.image_specifics(program, "wall", "png") or self.image_specifics(program, "wall", "svg")
+
+    def video_wallpaper(self, program: str) -> str | None:
+        for dim in self._dims():
+            for pat in (f"{dim}image/wall/{program}.mp4", f"{dim}image/background.mp4"):
+                hit = self.view.find(pat)
+                if hit:
+                    return hit
+        return None
+
+    def static_image(self, program: str, element: str) -> str | None:
+        art_element = element if program == "muxlaunch" else "default"
+        return self.element_image(program, "static", art_element, "default", "png")
+
+    def overlay_image(self, program: str) -> str | None:
+        """find_theme_overlay(): per dimension, every overlay extension."""
+        for dim in self._dims():
+            for ext in ("png", "svg"):
+                hit = self.image_specifics(program, "overlay", ext, dims=[dim])
+                if hit:
+                    return hit
+        return None
+
+    def glyph_icon(self, folder: str, name: str) -> str | None:
+        """load_glyph_icon(): svg/png in theme (res, root) then the bundled theme."""
+        for ext in ("svg", "png"):
+            for dim in self._dims():
+                hit = self.view.find(f"{dim}glyph/{folder}/{name}.{ext}")
+                if hit:
+                    return hit
+        return self.bundled_glyph(folder, name, ("svg", "png"))
+
+    def glyph_file(self, module: str, name: str) -> str | None:
+        """get_glyph_file(): every supported format, theme first then bundled."""
+        legacy = {"muxadjust": "muxcustom", "muxmenuadjust": "muxcustom"}.get(module)
+        for folder in [module] + ([legacy] if legacy else []):
+            for ext in GLYPH_FORMATS:
+                for dim in self._dims():
+                    hit = self.view.find(f"{dim}glyph/{folder}/{name}.{ext}")
+                    if hit:
+                        return hit
+        return self.bundled_glyph(module, name, GLYPH_FORMATS)
+
+    def bundled_glyph(self, folder: str, name: str, exts) -> str | None:
+        if not self.bundled_theme:
+            return None
+        for ext in exts:
+            for dim in self._dims():
+                p = self.bundled_theme / f"{dim}glyph" / folder / f"{name}.{ext}"
+                if p.is_file():
+                    return f"<bundled>/{p.relative_to(self.bundled_theme).as_posix()}"
+        return None
+
+    def grid_images(self, module: str, glyph_name: str) -> tuple[str | None, str | None]:
+        """resolve_grid_item_images(): image/grid/{module}/{name}.(svg|png) then glyph fallback."""
+        img = self.element_image(module, "grid", glyph_name, "default", "svg") or \
+            self.element_image(module, "grid", glyph_name, "default", "png")
+        if not img:
+            img = self.glyph_icon(module, glyph_name)
+        foc = self.element_image(module, "grid", f"{glyph_name}_focused", "default_focused", "svg") or \
+            self.element_image(module, "grid", f"{glyph_name}_focused", "default_focused", "png")
+        return img, foc or img
+
+    def _assets_muxzip(self) -> dict[str, bytes]:
+        if not hasattr(self, "_muxzip_cache"):
+            self._muxzip_cache = {}
+            hit = self.project.find_nocase("assets.muxzip")
+            if hit:
+                try:
+                    self._muxzip_cache = archive.read_zip_bytes(self.project.read_bytes(hit))
+                except Exception:
+                    self._muxzip_cache = {}
+            self._muxzip_lower = {k.lower(): k for k in self._muxzip_cache}
+        return self._muxzip_cache
+
+    def catalogue_image(self, catalogue: str, name: str, kind: str = "grid",
+                        fallback: str = "default") -> str | None:
+        """Catalogue artwork bundled with the theme (catalogue/ folder or inside assets.muxzip).
+
+        Resolution subfolders are checked before the main kind folder (assets doc)."""
+        self._assets_muxzip()
+        for el in (name, fallback):
+            for pat in (f"catalogue/{catalogue}/{kind}/{self.choice.dim}/{el}.png",
+                        f"catalogue/{catalogue}/{kind}/{el}.png"):
+                hit = self.view.find(pat)
+                if hit:
+                    return hit
+                real = self._muxzip_lower.get(pat.lower())
+                if real:
+                    return f"<muxzip>/{real}"
+        return None
+
+    def font(self, module: str, section: str | None, grid: bool = False) -> str | None:
+        """find_theme_font() + try_font_at(): returns the first matching file."""
+        exts = ["ttf", "otf", "ttc", "pcf", "bdf", "bin"]
+        sections = [section, None] if section else [None]
+        grid_modes = [True, False] if grid else [False]
+        for use_grid in grid_modes:
+            for sec in sections:
+                for dim in self._dims():
+                    for lang, name in ((self.language, module), (self.language, "default"),
+                                       (None, module), (None, "default")):
+                        base = f"{dim}font"
+                        if lang:
+                            base += f"/{lang}"
+                        if sec:
+                            base += f"/{sec}"
+                        if use_grid:
+                            base += "/grid"
+                        for ext in exts:
+                            hit = self.view.find(f"{base}/{name}.{ext}")
+                            if hit:
+                                return hit
+        return None
+
+    def default_font_size(self) -> int:
+        """get_font_size(): device default when the scheme size is 0."""
+        return {1024: 32, 1280: 30, 1920: 36}.get(self.width, 20)
+
+    def font_size(self, module: str, section: str, grid_enabled: bool) -> int:
+        key = {"header": "FONT_HEADER_SIZE", "footer": "FONT_FOOTER_SIZE", "panel": "FONT_PANEL_SIZE"}.get(
+            section, "FONT_LIST_SIZE")
+        if section == "panel" and not grid_enabled:
+            key = "FONT_LIST_SIZE"
+        size = self.value(module, "font", key, 0) or 0
+        return size if size > 0 else self.default_font_size()
+
+    def read_ref(self, ref: str) -> bytes:
+        if ref.startswith("<muxzip>/"):
+            return self._assets_muxzip()[ref.split("/", 1)[1]]
+        if ref.startswith("<bundled>/"):
+            return (self.bundled_theme / ref.split("/", 1)[1]).read_bytes()
+        return self.view.read(ref)
+
+    def ref_is_theme_file(self, ref: str | None) -> bool:
+        return bool(ref) and not ref.startswith("<")

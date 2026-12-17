@@ -1,0 +1,229 @@
+"""Properties Inspector: contextual properties for the selected preview element."""
+from __future__ import annotations
+
+from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton, QSpinBox,
+                               QVBoxLayout, QWidget)
+
+from .controller import ProjectController
+from .icons import icon
+from .widgets import compact
+from .theme_colours import set_tone
+from .property_panel import PropertyPanel
+
+
+class Inspector(QWidget):
+    replaceAsset = Signal(object)        # Element
+    locateFile = Signal(str)
+    geometryEdited = Signal(object, object)   # Element, QRectF
+
+    def __init__(self, ctl: ProjectController, parent=None):
+        super().__init__(parent)
+        self.ctl = ctl
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(6, 6, 6, 6)
+        lay.setSpacing(5)
+        self.title = QLabel("No selection")
+        self.title.setProperty("role", "title")
+        self.note = QLabel("")
+        self.note.setWordWrap(True)
+        set_tone(self.note, "dim")
+        self.warn = QLabel("")
+        self.warn.setWordWrap(True)
+        set_tone(self.warn, "warning")
+        self.warn.setVisible(False)
+        lay.addWidget(self.title)
+        lay.addWidget(self.note)
+        lay.addWidget(self.warn)
+
+        self.geo_box = QGroupBox("Position and size (theme pixels)")
+        gl = QVBoxLayout(self.geo_box)
+        gl.setContentsMargins(6, 4, 6, 6)
+        gl.setSpacing(4)
+        self.spins = {}
+        for name in ("X", "Y", "W", "H"):
+            s = compact(QSpinBox())
+            s.setRange(-4000, 4000)          # real limits; the size hint fits "-4000"
+            s.setKeyboardTracking(False)
+            s.setAlignment(Qt.AlignRight)
+            s.valueChanged.connect(lambda _v, n=name: self._geo_changed(n))
+            self.spins[name] = s
+        self.geo_grid = GeometryGrid(self.spins)
+        gl.addWidget(self.geo_grid)
+        self.binding_label = QLabel("")
+        self.binding_label.setWordWrap(True)
+        set_tone(self.binding_label, "info")
+        gl.addWidget(self.binding_label)
+        lay.addWidget(self.geo_box)
+
+        self.asset_box = QGroupBox("Resource")
+        al = QVBoxLayout(self.asset_box)
+        row = QHBoxLayout()
+        self.thumb = QLabel()
+        self.thumb.setFixedSize(72, 72)
+        self.thumb.setAlignment(Qt.AlignCenter)
+        self.thumb.setProperty("role", "thumb")
+        self.asset_label = QLabel("")
+        self.asset_label.setWordWrap(True)
+        row.addWidget(self.thumb)
+        row.addWidget(self.asset_label, 1)
+        al.addLayout(row)
+        brow = QHBoxLayout()
+        self.btn_replace = compact(QPushButton(icon("replace"), "Replace…"))
+        self.btn_replace.setToolTip("Replace this resource with another file (converted to the right format)")
+        self.btn_replace.clicked.connect(lambda: self.ctl.selected and self.replaceAsset.emit(self.ctl.selected))
+        self.btn_locate = compact(QPushButton(icon("folder-search"), "Locate"))
+        self.btn_locate.setToolTip("Select the file in the Project Explorer")
+        self.btn_locate.clicked.connect(self._locate)
+        brow.addWidget(self.btn_replace)
+        brow.addWidget(self.btn_locate)
+        brow.addStretch(1)
+        al.addLayout(brow)
+        lay.addWidget(self.asset_box)
+
+        self.hide_check = QCheckBox("Hide in editor (does not change the theme)")
+        self.hide_check.toggled.connect(self._toggle_hidden)
+        lay.addWidget(self.hide_check)
+
+        self.props = PropertyPanel(ctl, ordered_view=False)
+        lay.addWidget(QLabel("Related scheme properties"))
+        lay.addWidget(self.props, 1)
+
+        ctl.selectionChanged.connect(self._on_selection)
+        ctl.previewChanged.connect(self._refresh)
+        self._block = False
+        self._current_id = None
+        self._on_selection(None)
+
+    def _on_selection(self, el) -> None:
+        self._current_id = el.id if el else None
+        has = el is not None
+        self.geo_box.setVisible(has)
+        self.asset_box.setVisible(bool(el and el.asset_role))
+        self.hide_check.setVisible(has)
+        if not has:
+            self.warn.setVisible(False)
+            self.title.setText("No selection")
+            self.note.setText("Click an element in the preview (Edit mode) to inspect it. "
+                              "Elements with a blue frame can be moved or resized; their changes are written "
+                              "to the scheme keys listed here.")
+            self.props.set_keys([])
+            return
+        self.title.setText(el.name)
+        self.props.set_keys(el.all_keys())
+        self._refresh()
+
+    def _refresh(self) -> None:
+        el = self.ctl.selected
+        if el is None:
+            return
+        self._block = True
+        try:
+            self.note.setText(el.note or "")
+            self.warn.setText(f"⚠ {el.warning}  Use “Replace resource…” to swap in an image made for this "
+                              "resolution. The editor never resizes the file." if el.warning else "")
+            self.warn.setVisible(bool(el.warning))
+            for name, val, binds in (("X", el.rect.left(), el.x), ("Y", el.rect.top(), el.y),
+                                     ("W", el.rect.width(), el.w), ("H", el.rect.height(), el.h)):
+                s = self.spins[name]
+                s.setValue(int(round(val)))
+                s.setEnabled(bool(binds))
+                s.setToolTip(", ".join(f"[{b.section}] {b.key}" + (f" ×{b.factor:g}" if b.factor != 1 else "")
+                                       for b in binds) or "Not configurable in MustardOS")
+            bound = [f"{role.upper()} → [{b.section}] {b.key}" for role in ("x", "y", "w", "h")
+                     for b in getattr(el, role)]
+            self.binding_label.setText("\n".join(bound) if bound else
+                                       "This element's geometry is fixed by the frontend; "
+                                       "only its style properties can be changed.")
+            self.hide_check.setChecked(el.id in self.ctl.render_options.hidden)
+            if el.asset_role:
+                ref = el.asset_ref
+                r = self.ctl.resolver
+                if ref:
+                    origin = ("bundled MustardOS theme (fallback)" if ref.startswith("<bundled>") else
+                              "packaged alternative (read-only)" if ref.startswith("<muxalt") else "theme")
+                    self.asset_label.setText(f"{ref}\n({origin})\nNew file target: {el.asset_target or '-'}")
+                    try:
+                        from ..preview.assets import decode_image
+                        img = decode_image(r.read_ref(ref), ref, (72, 72))
+                        self.thumb.setPixmap(QPixmap.fromImage(img).scaled(70, 70, Qt.KeepAspectRatio,
+                                                                           Qt.SmoothTransformation) if img else QPixmap())
+                    except Exception:
+                        self.thumb.setPixmap(QPixmap())
+                else:
+                    self.asset_label.setText(f"No file (nothing found by MustardOS lookup)\n"
+                                             f"New file target: {el.asset_target or '-'}")
+                    self.thumb.setPixmap(QPixmap())
+                self.btn_locate.setEnabled(bool(ref) and not ref.startswith("<"))
+                self.btn_replace.setEnabled(bool(el.asset_target) or bool(ref and not ref.startswith("<")))
+        finally:
+            self._block = False
+        self.props.refresh_values()
+
+    def _geo_changed(self, name: str) -> None:
+        if self._block or self.ctl.selected is None:
+            return
+        el = self.ctl.selected
+        new = QRectF(self.spins["X"].value(), self.spins["Y"].value(), self.spins["W"].value(),
+                     self.spins["H"].value())
+        self.geometryEdited.emit(el, new)
+
+    def _toggle_hidden(self, on: bool) -> None:
+        if self._block or self.ctl.selected is None:
+            return
+        hidden = self.ctl.render_options.hidden
+        (hidden.add if on else hidden.discard)(self.ctl.selected.id)
+        if self.ctl.project:
+            self.ctl.project.info.hidden_elements = sorted(hidden)
+        self.ctl.previewChanged.emit()
+
+    def _locate(self) -> None:
+        el = self.ctl.selected
+        if el and el.asset_ref and not el.asset_ref.startswith("<"):
+            self.locateFile.emit(el.asset_ref)
+
+
+class GeometryGrid(QWidget):
+    """X/Y on one row and W/H on the next; a single row of four when the panel is wide."""
+
+    WIDE = 420
+
+    def __init__(self, spins: dict[str, QSpinBox], parent=None):
+        super().__init__(parent)
+        self.spins = spins
+        self.labels = {}
+        for name, tip in (("X", "Left edge"), ("Y", "Top edge"), ("W", "Width"), ("H", "Height")):
+            lb = QLabel(name)
+            lb.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            lb.setToolTip(tip)
+            lb.setBuddy(spins[name])
+            self.labels[name] = lb
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(6)
+        self.grid.setVerticalSpacing(4)
+        self._wide = None
+        self._arrange(False)
+
+    def _arrange(self, wide: bool) -> None:
+        if wide == self._wide:
+            return
+        self._wide = wide
+        for w in list(self.labels.values()) + list(self.spins.values()):
+            self.grid.removeWidget(w)
+        order = ("X", "Y", "W", "H")
+        for i, name in enumerate(order):
+            row, col = (0, i) if wide else divmod(i, 2)
+            self.grid.addWidget(self.labels[name], row, col * 2)
+            self.grid.addWidget(self.spins[name], row, col * 2 + 1)
+        cols = 8 if wide else 4
+        for c in range(9):
+            self.grid.setColumnStretch(c, 0)
+        self.grid.setColumnStretch(cols, 1)      # spare width goes to the right, not into the fields
+        for c in range(0, cols, 2):
+            self.grid.setColumnMinimumWidth(c, self.fontMetrics().horizontalAdvance("W") + 4)
+
+    def resizeEvent(self, e) -> None:  # noqa: N802
+        super().resizeEvent(e)
+        self._arrange(e.size().width() >= self.WIDE)

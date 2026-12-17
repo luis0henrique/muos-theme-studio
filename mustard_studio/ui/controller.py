@@ -1,0 +1,301 @@
+"""ProjectController: the one coherent editor state shared by every panel."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtGui import QUndoStack
+
+from ..core.constants import DEVICE_PROFILES, DeviceProfile
+from ..core.project import ChangeEvent, ThemeProject
+from ..core.resolver import ThemeResolver
+from ..preview.elements import Element
+from ..preview.renderer import DeviceSettings, RenderOptions
+from ..preview.screens import Navigator
+from .undo import run_and_record
+
+
+@dataclass
+class EditPolicy:
+    """Where visual edits are written. See ThemeResolver.edit_target()."""
+    target: str = "source"     # source | module | default | global
+
+
+class ProjectController(QObject):
+    projectChanged = Signal()            # a different project was opened/closed
+    contentChanged = Signal(object)      # ChangeEvent - files changed
+    previewChanged = Signal()            # resolver/preview settings changed (re-render)
+    selectionChanged = Signal(object)    # Element | None
+    modeChanged = Signal(str)            # "edit" | "preview"
+    dirtyChanged = Signal(bool)
+    message = Signal(str)
+    resolutionChanged = Signal(str)      # active preview resolution ("640x480")
+    busyChanged = Signal(bool)           # an exclusive background task holds the project
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.project: ThemeProject | None = None
+        self.undo = QUndoStack(self)
+        self.undo.cleanChanged.connect(lambda clean: self.dirtyChanged.emit(self.is_dirty()))
+        self.undo.indexChanged.connect(lambda _i: self.dirtyChanged.emit(self.is_dirty()))
+        self.profile: DeviceProfile = DEVICE_PROFILES[0]      # kept for older project files only
+        self.forced_resolution: str | None = None
+        self.resolution: str = "640x480"           # target screen resolution being previewed/edited
+        self.preferred_resolution: str = "720x720"
+        self.busy = False
+        self.alternative: str | None = None        # None = use active.txt
+        self.nav = Navigator()
+        self.render_options = RenderOptions()
+        self.device_settings: DeviceSettings = self.render_options.device
+        self.policy = EditPolicy()
+        self.mode = "edit"
+        self.selected: Element | None = None
+        self.elements: list[Element] = []
+        self._resolver: ThemeResolver | None = None
+        self.use_bundled = True
+        self._pending_events: list[ChangeEvent] = []
+        self._emit_timer = QTimer(self)
+        self._emit_timer.setSingleShot(True)
+        self._emit_timer.setInterval(0)
+        self._emit_timer.timeout.connect(self._flush_events)
+
+    # ----------------------------------------------------------------- project
+    def set_project(self, project: ThemeProject | None) -> None:
+        if self.project:
+            self.project.unsubscribe(self._on_project_event)
+            try:
+                self.project.save_editor_state()
+            except OSError:
+                pass
+            self.project.close()
+        self.project = project
+        self.undo.clear()
+        self.selected = None
+        self._resolver = None
+        self.alternative = None
+        self.forced_resolution = None
+        self.nav = Navigator(self.nav.scenario)
+        if project:
+            project.subscribe(self._on_project_event)
+            info = project.info
+            from ..core.resolutions import default_resolution
+            self.resolution = default_resolution(project, info.preview_resolution or None,
+                                                 self.preferred_resolution)
+            info.preview_resolution = self.resolution
+            self.alternative = info.preview_alternative or None
+            self.render_options.hidden = set(info.hidden_elements)
+            if info.last_screen and info.last_screen in self.nav.screens:
+                self.nav.jump(info.last_screen)
+        self.projectChanged.emit()
+        self.previewChanged.emit()
+        self.selectionChanged.emit(None)
+        self.dirtyChanged.emit(self.is_dirty())
+
+    def is_dirty(self) -> bool:
+        try:
+            return bool(self.project and (self.project.is_modified() or not self.undo.isClean()))
+        except RuntimeError:        # Qt objects already destroyed during shutdown
+            return False
+
+    def mark_saved(self) -> None:
+        self.undo.setClean()
+        self.dirtyChanged.emit(False)
+
+    def _on_project_event(self, ev: ChangeEvent) -> None:
+        self._resolver = None
+        self._pending_events.append(ev)
+        self._emit_timer.start()
+
+    def _flush_events(self) -> None:
+        events, self._pending_events = self._pending_events, []
+        paths: set[str] = set()
+        kind = "content"
+        for ev in events:
+            paths |= ev.paths
+            if ev.kind in ("structure", "reload"):
+                kind = ev.kind
+        merged = ChangeEvent(paths, kind)
+        self.contentChanged.emit(merged)
+        self.previewChanged.emit()
+        self.dirtyChanged.emit(self.is_dirty())
+
+    # ---------------------------------------------------------------- resolver
+    @property
+    def resolver(self) -> ThemeResolver | None:
+        if self.project is None:
+            return None
+        if self._resolver is None:
+            from ..core.resolver import BUNDLED_THEME
+            from ..core.resolutions import parse_res
+            w, h = parse_res(self.resolution)
+            self._resolver = ThemeResolver(self.project, w, h, None, self.alternative,
+                                           bundled_theme=BUNDLED_THEME if self.use_bundled else None,
+                                           theme_scaling=self.device_settings.theme_scaling)
+        return self._resolver
+
+    def invalidate(self) -> None:
+        self._resolver = None
+        self.previewChanged.emit()
+
+    def set_profile(self, profile: DeviceProfile) -> None:
+        self.profile = profile
+        if self.project:
+            self.project.info.device_profile = profile.key
+        self.invalidate()
+
+    def set_resolution(self, res: str) -> None:
+        """Switch the resolution being previewed and edited."""
+        if not res or res == self.resolution:
+            return
+        self.resolution = res
+        if self.project:
+            self.project.info.preview_resolution = res
+        self.select(None)
+        self.invalidate()
+        self.resolutionChanged.emit(res)
+
+    def set_forced_resolution(self, res: str | None) -> None:
+        """Backward-compatible alias used by older code and tests."""
+        if res:
+            self.set_resolution(res)
+        elif self.project:
+            from ..core.resolutions import default_resolution
+            self.set_resolution(default_resolution(self.project, None, self.preferred_resolution))
+
+    def _record(self, project, text, paths, action, merge_key: str = "") -> bool:
+        """All edits go through here: refused while a background task holds the project."""
+        if self.busy:
+            self.message.emit(f"'{text}' was not applied: please wait for the running operation to finish.")
+            return False
+        return run_and_record(self.undo, project, text, paths, action, merge_key)
+
+    def set_busy(self, busy: bool) -> None:
+        if busy != self.busy:
+            self.busy = busy
+            self.busyChanged.emit(busy)
+
+    def set_alternative(self, name: str | None) -> None:
+        self.alternative = name
+        if self.project:
+            self.project.info.preview_alternative = name or ""
+        self.invalidate()
+
+    @property
+    def module(self) -> str:
+        return self.nav.screen.module
+
+    # ------------------------------------------------------------------- modes
+    def set_mode(self, mode: str) -> None:
+        if mode != self.mode:
+            self.mode = mode
+            if mode == "preview":
+                self.select(None)
+            self.modeChanged.emit(mode)
+            self.previewChanged.emit()
+
+    def select(self, el: Element | None) -> None:
+        self.selected = el
+        self.selectionChanged.emit(el)
+
+    def set_elements(self, elements: list[Element]) -> None:
+        self.elements = elements
+        if self.selected:
+            match = next((e for e in elements if e.id == self.selected.id), None)
+            if match is None:
+                match = next((e for e in elements if e.id.split(".")[0] == self.selected.id.split(".")[0]
+                              and e.kind == self.selected.kind), None)
+            if match is not self.selected:
+                self.selected = match
+                self.selectionChanged.emit(match)
+
+    def screen_jump(self, screen_id: str) -> None:
+        self.nav.jump(screen_id)
+        if self.project:
+            self.project.info.last_screen = screen_id
+        self.select(None)
+        self.previewChanged.emit()
+
+    # ------------------------------------------------------------------- edits
+    def target_for(self, section: str, key: str, policy: str | None = None) -> str:
+        return self.resolver.edit_target(self.module, section, key, policy or self.policy.target)
+
+    def set_values(self, changes: list[tuple[str, str, str, str]], text: str, merge_key: str = "") -> bool:
+        """changes: (file, section, key, value). One undo step."""
+        if not self.project or not changes:
+            return False
+        paths = sorted({c[0] for c in changes})
+
+        def act():
+            for rel, sec, key, val in changes:
+                self.project.ini_set(rel, sec, key, val)
+        return self._record( self.project, text, paths, act, merge_key)
+
+    def set_value(self, section: str, key: str, value: str, file: str | None = None, merge: bool = True) -> bool:
+        target = file or self.target_for(section, key)
+        return self.set_values([(target, section, key, value)], f"Set {key} = {value}",
+                               merge_key=f"{target}|{section}|{key}" if merge else "")
+
+    def remove_value(self, file: str, section: str, key: str) -> bool:
+        if not self.project:
+            return False
+        return self._record( self.project, f"Remove {key} from {file}", [file],
+                              lambda: self.project.ini_remove(file, section, key))
+
+    # live edits (drag operations): applied immediately, recorded once on release
+    def begin_live(self) -> None:
+        self._live_before: dict[str, bytes | None] = {}
+
+    def update_live(self, changes: list[tuple[str, str, str, str]]) -> None:
+        if not self.project:
+            return
+        for rel, sec, key, val in changes:
+            if rel not in self._live_before:
+                self._live_before[rel] = self.project.snapshot(rel)
+            self.project.ini_set(rel, sec, key, val)
+
+    def end_live(self, text: str) -> bool:
+        from .undo import FileStateCommand
+        before = getattr(self, "_live_before", {})
+        self._live_before = {}
+        if not before or not self.project:
+            return False
+        after = {rel: self.project.snapshot(rel) for rel in before}
+        if all(before[r] == after[r] for r in before):
+            return False
+        self.undo.push(FileStateCommand(self.project, text, before, after))
+        return True
+
+    def cancel_live(self) -> None:
+        before = getattr(self, "_live_before", {})
+        self._live_before = {}
+        for rel, data in before.items():
+            if data is None:
+                self.project.restore_state(rel, None)
+            else:
+                self.project.set_ini_text(rel, data.decode("utf-8", errors="surrogateescape"))
+
+    def write_file(self, rel: str, data: bytes, text: str) -> bool:
+        return self._record( self.project, text, [rel], lambda: self.project.write_bytes(rel, data))
+
+    def set_ini_text(self, rel: str, text_value: str, merge: bool = True) -> bool:
+        return self._record( self.project, f"Edit {rel}", [rel],
+                              lambda: self.project.set_ini_text(rel, text_value),
+                              merge_key=f"raw|{rel}" if merge else "")
+
+    def delete_files(self, rels: list[str], text: str) -> bool:
+        return self._record( self.project, text, rels,
+                              lambda: [self.project.delete(r) for r in rels if self.project.exists(r)])
+
+    def rename_file(self, old: str, new: str) -> bool:
+        return self._record( self.project, f"Rename {old} to {new}", [old, new],
+                              lambda: self.project.rename(old, new))
+
+    def apply_files(self, files: dict[str, bytes | None], text: str) -> bool:
+        def act():
+            for rel, data in files.items():
+                if data is None:
+                    if self.project.exists(rel):
+                        self.project.delete(rel)
+                else:
+                    self.project.write_bytes(rel, data)
+        return self._record( self.project, text, list(files), act)
