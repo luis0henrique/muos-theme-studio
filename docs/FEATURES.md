@@ -43,6 +43,12 @@
 - ✅ Target MustardOS version (version.txt) in Theme Metadata; validation warns about 2612-only features
 - ❌ INI ↔ theme.json conversion (planned)
 
+## Theme features (0.12)
+- ✅ Theme Features panel: 29 MustardOS theme features in five collapsible groups, each marked
+  ● used / ○ not used / ⚠ problem, with a short note, the files that show it (tooltip), and labels for
+  "2612" (needs newer firmware) and "view only" (not editable yet). Statuses come from `core/features.py`.
+- ✅ Scheme Editor rows show the same marks; MustardOS defaults are dimmed
+
 ## Assets
 - ✅ Asset library with thumbnails, categories, resolution filter, metadata (real format detection)
 - ✅ Import with naming conventions, conversion (to PNG / 24-bit BMP), resize that always keeps the aspect ratio (scale / fit on canvas / fill), Nearest/Bilinear/Bicubic interpolation, SVG

@@ -232,3 +232,31 @@ def test_scenario_json_theme_shadowed_write_is_fixed(qtbot, tmp_path):
     w.ctl.undo.undo()
     w.ctl.undo.undo()
     assert w.ctl.resolver.effective(w.ctl.module)[("help", "HELP_BORDER")].raw != "00FF00"
+
+
+def test_scenario_features_panel_lists_groups_and_marks(qtbot, tmp_path):
+    import shutil
+    from pathlib import Path
+    from PySide6.QtCore import QSettings
+    src = tmp_path / "MustardOS"
+    shutil.copytree(Path(__file__).resolve().parent / "fixtures" / "mustardos_official", src)
+    w = _window(qtbot)
+    _open(qtbot, w, src)
+    w.features.refresh()
+    tree = w.features.tree
+    groups = [tree.topLevelItem(i).text(0) for i in range(tree.topLevelItemCount())]
+    assert groups == ["Appearance", "Layout", "Sound and music", "Boot and power", "Variants and extras"]
+    layout = tree.topLevelItem(1)
+    rows = {layout.child(i).data(0, 0x0100)[1]: layout.child(i) for i in range(layout.childCount())}
+    assert rows["menu_style"].text(0).startswith("●") and "2612" in rows["menu_style"].text(1)
+    assert rows["free_layout"].text(0).startswith("○") and "view only" in rows["free_layout"].text(1)
+    assert "Used" in w.features.summary.text() or "used" in w.features.summary.text()
+    # groups collapse and stay collapsed after a refresh
+    layout.setExpanded(False)
+    w.features.refresh()
+    assert not tree.topLevelItem(1).isExpanded()
+    assert QSettings().value("features/open/Layout", True, type=bool) is False
+    # scheme rows carry a status mark
+    item = w.scheme.panel._rows.get(("header", "HEADER_TEXT"), (None,))[0]
+    if item is not None:
+        assert item.text(0)[0] in "●○⚠"

@@ -93,7 +93,8 @@ def test_3_adapt_layout_is_semantic(tmp_path):
     assert "CELL_WIDTH = 120" in p.read_bytes("640x480/scheme/default.ini").decode()
 
 
-@pytest.mark.skipif(not EXAMPLES, reason="example themes not available")
+@pytest.mark.skipif(not (Path(EXAMPLES) / "MuxRemix-Grid.zip").is_file() if EXAMPLES else True,
+                    reason="example themes not available")
 def test_3_muxremix_matches_author_calibration(tmp_path):
     p = ThemeProject.open(Path(EXAMPLES) / "MuxRemix-Grid.zip")
     plan = plan_copy(p, "640x480", "720x720")

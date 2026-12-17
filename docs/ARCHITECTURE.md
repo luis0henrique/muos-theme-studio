@@ -11,6 +11,7 @@ mustard_studio/
     theme_json.py      reads theme.json scheme values (port of the frontend's key matching)
     json_document.py   lossless theme.json editing; scheme key <-> JSON path; "<file>#modules/<screen>" targets
     versions.py        version.txt targets and features that need MustardOS 2612
+    features.py        feature catalogue: every theme capability, detection, status (used / not used / problem)
     assets.py          asset roles, naming conventions, classification, conversion, image ops
     validation.py      ValidationReport + safe automatic fixes
     export.py          export + archive verification
@@ -32,7 +33,8 @@ mustard_studio/
     undo.py            snapshot-based undo commands (with merging)
     canvas.py          preview canvas: zoom/pan, rulers, guides, grid, selection, handles, snapping, modes
     inspector.py / property_panel.py / widgets.py   properties UI
-    scheme_editor.py / raw_editor.py / explorer.py / asset_library.py / validation_panel.py
+    scheme_editor.py / raw_editor.py / explorer.py / asset_library.py / validation_panel.py /
+    features_panel.py
     tasks.py           TaskManager (QThreadPool) + status-bar progress widget; exclusive lock, cancel
     icons.py           central icon registry (action objectName → Tabler SVG), recoloured per UI theme
     theme_colours.py   editor UI colour tokens (accent + semantic); never used by the MustardOS preview

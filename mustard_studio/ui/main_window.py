@@ -43,6 +43,7 @@ from .style import Preferences, apply_ui_theme
 from .tasks import TaskManager, TaskStatusWidget
 from .theme_colours import set_tone
 from .validation_panel import ValidationPanel
+from .features_panel import FeaturesPanel
 
 DOCS_ONLINE = "https://muos.dev/themes/structure"
 LAYOUT_VERSION = 4
@@ -166,8 +167,9 @@ class MainWindow(QMainWindow):
         return d
 
     def _docks(self) -> list[QDockWidget]:
-        return [d for d in (getattr(self, n, None) for n in ("d_explorer", "d_assets", "d_inspector", "d_colours",
-                                                               "d_scheme", "d_raw", "d_valid", "d_device"))
+        names = ("d_explorer", "d_features", "d_assets", "d_inspector", "d_colours", "d_scheme", "d_raw", "d_valid",
+                 "d_device")
+        return [d for d in (getattr(self, n, None) for n in names)
                 if d is not None]
 
     def _build_docks(self) -> None:
@@ -179,6 +181,8 @@ class MainWindow(QMainWindow):
         self.validation = ValidationPanel(self.ctl)
         self.d_explorer = self._dock("Project Explorer", self.explorer, Qt.LeftDockWidgetArea, "dock_explorer")
         self.d_assets = self._dock("Asset Library", self.assets, Qt.LeftDockWidgetArea, "dock_assets")
+        self.features = FeaturesPanel(self.ctl)
+        self.d_features = self._dock("Theme Features", self.features, Qt.LeftDockWidgetArea, "dock_features")
         self.d_inspector = self._dock("Properties Inspector", self.inspector, Qt.RightDockWidgetArea,
                                       "dock_inspector")
         self.d_scheme = self._dock("Scheme Editor", self.scheme, Qt.RightDockWidgetArea, "dock_scheme")
@@ -189,6 +193,8 @@ class MainWindow(QMainWindow):
         self.colours = ColourEditorPanel(self.ctl)
         self.d_colours = self._dock("Colour Editor", self.colours, Qt.RightDockWidgetArea, "dock_colours")
         self.splitDockWidget(self.d_explorer, self.d_assets, Qt.Vertical)
+        self.tabifyDockWidget(self.d_explorer, self.d_features)
+        self.d_explorer.raise_()
         # Properties Inspector | Colour Editor | Scheme Editor | Device Settings
         self.tabifyDockWidget(self.d_inspector, self.d_colours)
         self.tabifyDockWidget(self.d_colours, self.d_scheme)
@@ -628,6 +634,7 @@ class MainWindow(QMainWindow):
         self.inspector.props.openFile.connect(self._open_in_raw)
         self.scheme.openFile.connect(self._open_in_raw)
         self.explorer.openFile.connect(self._open_file)
+        self.features.openFile.connect(self._locate)
         self.explorer.renameRequested.connect(self.rename_file)
         self.explorer.deleteRequested.connect(self.delete_files)
         self.explorer.importRequested.connect(lambda folder: self.import_assets(folder=folder))

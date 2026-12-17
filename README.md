@@ -81,6 +81,7 @@ build starts quickly and needs no installer.
 pip install -r requirements-dev.txt
 python -m pytest -q                                   # set QT_QPA_PLATFORM=offscreen on headless Linux
 MTS_EXAMPLE_THEMES=/path/to/themes python -m pytest  # adds round-trip regression tests over your themes
+MTS_EXAMPLE_THEMES=github python -m pytest           # downloads the reference themes (pinned) for the feature checks
 ```
 
 The suite covers INI losslessness and device value parsing, archive safety, configuration precedence, asset

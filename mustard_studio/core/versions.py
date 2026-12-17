@@ -8,6 +8,7 @@ theme says 2612 (the version in development).
 from __future__ import annotations
 
 import json
+import re
 
 NEWEST = "2612"
 # (version, plain-language description), newest first
@@ -47,8 +48,8 @@ def newer_features(project) -> list[tuple[str, str]]:
         out.append(("Free layout (layout/<screen>.json)", layouts[0]))
     for f in scheme_ini + [f for f in files if f.lower().startswith("alternate/") and f.lower().endswith(".ini")]:
         text = project.get_text(f) or ""
-        if "MENU_STYLE" in text:
-            out.append(("Menu style (MENU_STYLE)", f))
+        if re.search(r"^\s*MENU_STYLE_NAME\s*=\s*\S", text, re.M):
+            out.append(("Menu style (MENU_STYLE_NAME)", f))
             break
     for f in theme_json + [f for f in files if f.lower().startswith("alternate/") and f.lower().endswith(".json")]:
         try:
@@ -56,8 +57,8 @@ def newer_features(project) -> list[tuple[str, str]]:
         except ValueError:
             continue
         text = json.dumps(data).lower()
-        if '"menu_style' in text:
-            out.append(("Menu style (MENU_STYLE)", f))
+        if '"menu_style_name"' in text or '"style_name"' in text:
+            out.append(("Menu style (MENU_STYLE_NAME)", f))
         mods = data.get("modules") if isinstance(data, dict) else None
         if isinstance(mods, dict) and any(isinstance(m, dict) and "styles" in m for m in mods.values()):
             out.append(("Menu style tweaks (\"styles\" in theme.json)", f))

@@ -75,6 +75,7 @@ class PropertyPanel(QTreeWidget):
         self.filter_text = ""
         self.only_set = False
         self.highlight: set[tuple[str, str]] = set()
+        self._status: dict[tuple[str, str], str] = {}     # ident -> "●" set / "○" default / "⚠" problem
 
     # ------------------------------------------------------------------ build
     def set_keys(self, keys: list[tuple[str, str]]) -> None:
@@ -230,8 +231,10 @@ class PropertyPanel(QTreeWidget):
             tip = self._tooltip(e.field, e)
             item.setToolTip(0, tip)
             editor.setToolTip(tip)
-            # only problems get an explicit colour; normal text follows the palette (dark/light switch)
-            item.setData(0, Qt.ForegroundRole, QBrush(tc.colour("error")) if e.problems else None)
+            # status mark (not colour alone): ● set by the theme, ○ MustardOS default (dimmed), ⚠ problem
+            self._status[(sec, key)] = "⚠" if e.problems else ("○" if e.is_default else "●")
+            tone = "error" if e.problems else ("muted" if e.is_default else None)
+            item.setData(0, Qt.ForegroundRole, QBrush(tc.colour(tone)) if tone else None)
             font = item.font(0)
             font.setBold(not e.is_default)
             item.setFont(0, font)
@@ -248,6 +251,8 @@ class PropertyPanel(QTreeWidget):
         for ident, (item, _ed, _src) in self._rows.items():
             on = ident in self.highlight
             name = self._names.get(ident, ident[1])
+            status = self._status.get(ident)
+            name = f"{status} {name}" if status else name
             item.setText(0, MARK + name if on else name)
             for c in range(3):
                 item.setBackground(c, tint if on else QBrush())

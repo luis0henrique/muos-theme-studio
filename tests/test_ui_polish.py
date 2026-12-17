@@ -80,7 +80,7 @@ def test_a_scheme_editor_names_tooltips_and_saving(qtbot, win, tmp_path):
     sch = win.scheme
     sch.reveal(("help", "HELP_RADIUS"))
     item, editor, _src = sch.panel._rows[("help", "HELP_RADIUS")]
-    assert item.text(0) == "Help Radius"
+    assert item.text(0)[2:] == "Help Radius" and item.text(0)[0] in "●○"     # status mark + readable name
     assert "help.HELP_RADIUS" in item.toolTip(0) and "Defined in" in item.toolTip(0)
     editor.spin.setValue(22)
     doc = win.ctl.project.get_ini("scheme/default.ini")
@@ -127,7 +127,8 @@ def test_b_alternative_workflow_ui(qtbot, win, tmp_path, monkeypatch):
     assert b"HELP_TITLE = 112233" in q.read_bytes("alternate/Dark Blue.ini")
 
 
-@pytest.mark.skipif(not EXAMPLES, reason="example themes not available")
+@pytest.mark.skipif(not (Path(EXAMPLES) / "MuxRemix-Grid.zip").is_file() if EXAMPLES else True,
+                    reason="example themes not available")
 def test_b_muxremix_classicdark(tmp_path):
     p = ThemeProject.open(Path(EXAMPLES) / "MuxRemix-Grid.zip")
     r = ThemeResolver(p, 720, 720)

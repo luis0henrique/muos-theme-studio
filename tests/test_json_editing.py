@@ -223,12 +223,13 @@ def test_version_warnings_for_2612_features(tmp_path):
     from mustard_studio.core.versions import newer_features
 
     p = official_project(tmp_path)
-    assert [name for name, _ in newer_features(p)] == ["Colours and layout kept only in theme.json"]
+    assert [name for name, _ in newer_features(p)] == ["Colours and layout kept only in theme.json",
+                                                       "Menu style (MENU_STYLE_NAME)"]
     assert not [i for i in validate(p).issues if i.category == "version"]       # it says 2612
 
     p.write_bytes("version.txt", b"2606\n")
     issues = [i for i in validate(p).issues if i.category == "version"]
-    assert len(issues) == 1 and "needs MustardOS 2612" in issues[0].message
+    assert len(issues) == 2 and all("needs MustardOS 2612" in i.message for i in issues)
     assert apply_fix(p, issues[0]) == {"version.txt": b"2612\n"}
 
     p.write_bytes("version.txt", b"9999")
