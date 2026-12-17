@@ -2,7 +2,11 @@
 
 Sources: the documentation at https://muos.dev/themes/ (structure, images, fonts, scheme, alternative,
 assets, finish, glyphs), plus the source of `MustardOS/frontend` @ `02e3ffe` (2026-11-23),
-`MustardOS/internal` @ `bb67c44` and `MustardOS/theme`. Where the documentation and the code disagree, the
+`MustardOS/internal` @ `bb67c44` and `MustardOS/theme`.
+
+**Reference commits for 0.12 work (pinned 2026-12-17):** `MustardOS/frontend` @ `97d4e5b`,
+`MustardOS/internal` @ `8c921b4`, `MustardOS/theme` @ `dea80b6a`. `core/data/frontend_facts.json` records
+the frontend commit it was generated from (`tools/sync_frontend.py`). Where the documentation and the code disagree, the
 **code wins**, and this file says so. Statements that could not be verified are marked *unverified*.
 
 ## 1. Package layout

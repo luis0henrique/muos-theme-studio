@@ -65,8 +65,13 @@ mustard_studio/
 
 ## Extending
 
-- **New scheme keys**: re-run `tools/extract_schema.py <frontend>/common/display/theme.c
-  mustard_studio/core/data/scheme_fields.json`, then add descriptions or enums in `scheme_schema.py`.
+- **Firmware changes** (new scheme keys, screens, sounds, menu styles, layout JSON keys): run
+  `python tools/sync_frontend.py <frontend checkout>`. It regenerates `core/data/scheme_fields.json` and
+  `core/data/frontend_facts.json` and prints what changed; `--check` changes nothing and exits 1 when the
+  data is stale (run it before every release). Then add descriptions or enums in `scheme_schema.py`, and a
+  readable title in `constants.SCREEN_TITLES` for any new screen the frontend gives no title.
+  Screens the frontend drops move to `constants.LEGACY_MODULES` (with a replacement in `MODULE_ALIASES`
+  when there is one) so files for them stay recognised.
 - **New screen**: add a `Screen` in `preview/screens.py`. Use `grid_capable=True` if the module honours
   `[grid]`, and the module name drives every lookup automatically.
 - **New element binding**: add an `Element(..., x=[KeyBinding(...)])` in the renderer. The canvas, inspector

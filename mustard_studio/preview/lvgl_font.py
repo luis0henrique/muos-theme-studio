@@ -143,6 +143,13 @@ class LvglFont:
                 if nbits % 8 == 0:
                     start = glyf_start + offsets[i] + nbits // 8
                     bitmap += d[start:start + bmp_size]
+                elif bmp_size > 0:
+                    # the bitmap starts k bits into a byte: shift the whole run left by k in one go
+                    # (same result as reading it bit by bit, which took most of the open time)
+                    k = nbits % 8
+                    start = glyf_start + offsets[i] + nbits // 8
+                    n = int.from_bytes(d[start:start + bmp_size], "big") << k
+                    bitmap += (n & ((1 << (8 * bmp_size)) - 1)).to_bytes(bmp_size, "big")
                 else:
                     chunk = bytearray(it.read(8) for _ in range(bmp_size - 1))
                     last = it.read(8 - nbits % 8) << (nbits % 8)

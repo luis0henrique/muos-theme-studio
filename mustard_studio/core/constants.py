@@ -1,7 +1,9 @@
 """MustardOS theme constants gathered from the docs and the frontend source."""
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 
 # Valid resolution folder names (https://muos.dev/themes/structure).  The
 # frontend's scale_theme() searches these in this order.
@@ -30,26 +32,97 @@ FONT_FORMATS = ["ttf", "otf", "ttc", "pcf", "bdf", "bin"]
 SOUND_FORMATS = ["wav"]
 VIDEO_FORMATS = ["mp4"]
 
-# Known interface sounds (bundled MustardOS theme)
-SOUND_NAMES = ["back", "confirm", "error", "info_close", "info_open", "keypress", "muos", "navigate",
-               "option", "reboot", "shutdown", "startup"]
+# Facts regenerated from the MustardOS frontend by tools/sync_frontend.py (screens, sounds, menu styles,
+# style-tweak keys, layout JSON keys).  Never edit frontend_facts.json by hand.
+FRONTEND_FACTS: dict = json.loads((Path(__file__).with_name("data") / "frontend_facts.json")
+                                  .read_text(encoding="utf-8"))
 
-# Frontend modules (screens).  Titles come from the English language file.
-MODULES: dict[str, str] = {
+# Known interface sounds (common/platform/audio.c snd_names), alphabetical for display
+SOUND_NAMES: list[str] = sorted(FRONTEND_FACTS["sounds"])
+
+# Readable screen names.  The frontend's own title is used when it has one (language.c "<screen>.title");
+# these cover the rest and keep the names the editor already showed.
+SCREEN_TITLES: dict[str, str] = {
     "muxlaunch": "Main Menu", "muxplore": "Explore Content", "muxcollect": "Collections",
     "muxhistory": "History", "muxapp": "Applications", "muxinfo": "Information",
     "muxconfig": "Configuration", "muxcustom": "Customisation", "muxtheme": "Theme Picker",
     "muxpicker": "Customisation Picker", "muxthemedown": "Theme Downloader", "muxinstall": "Installer",
-    "muxcharge": "Charging", "muxmessage": "Message", "muxretro": "Pickles", "muxarchive": "Archive Manager",
+    "muxcharge": "Charging", "muxmessage": "Message", "muxarchive": "Archive Manager",
     "muxtask": "Task Toolkit", "muxtweakgen": "General Settings", "muxtweakadv": "Advanced Settings",
     "muxpower": "Power Settings", "muxstorage": "Storage", "muxnetwork": "Wi-Fi Network",
-    "muxlanguage": "Language", "muxtimezone": "Timezone", "muxrtc": "Date and Time", "muxsysinfo": "System Info",
+    "muxlanguage": "Language", "muxtimezone": "Timezone", "muxrtc": "Date and Time",
     "muxtester": "Input Tester", "muxassign": "Assign Core", "muxgov": "Governor", "muxoption": "Content Options",
     "muxsearch": "Search", "muxkiosk": "Kiosk", "muxhdmi": "HDMI", "muxconnect": "Connectivity",
     "muxactivity": "Activity", "muxbackup": "Backup", "muxshot": "Screenshots", "muxspace": "Storage Space",
-    "muxcredits": "Credits", "muxstart": "Start-up", "muxwebserv": "Web Services", "muxnetprofile": "Network Profiles",
-    "muxnetscan": "Network Scan", "muxfavourite": "Favourites", "default": "All screens (default)",
+    "muxwebserv": "Web Services", "muxnetprofile": "Network Profiles", "muxnetscan": "Network Scan",
+    # screens added to the frontend after 0.11.0
+    "muxadjust": "Adjust Theme", "muxadjustscreen": "Adjust Screen Preview", "muxappcon": "Application Option",
+    "muxarc": "Archive Contents", "muxbtall": "Bluetooth Devices", "muxbtcon": "Bluetooth Scan",
+    "muxbtdev": "Bluetooth Device", "muxcolfilter": "Colour Filter", "muxcolour": "Custom Colours",
+    "muxcontrol": "Control Scheme", "muxdanger": "Danger Settings", "muxdetail": "Device Details",
+    "muxdevice": "Device Settings", "muxdistemp": "Display Temperature", "muxlink": "Device Link",
+    "muxlogo": "Boot Logo", "muxmenuadjust": "Main Menu Options", "muxnetadv": "Advanced Network",
+    "muxnetproxy": "Network Proxy", "muxorder": "Sort Order", "muxoverlay": "Content Overlay",
+    "muxpass": "Passcode", "muxpasscfg": "Passcode Settings", "muxportal": "Network Sign-in",
+    "muxprofile": "Profiles", "muxraopt": "RetroArch Options", "muxremap": "Button Remap",
+    "muxrgb": "LED Lighting", "muxrgbzone": "LED Zones", "muxsaver": "Screensaver Options",
+    "muxshader": "Shader", "muxsort": "Sort", "muxsoundfont": "Soundfont", "muxsplash": "Splash Screen",
+    "muxtag": "Content Tag", "muxtext": "Text Viewer", "muxthemefilter": "Theme Filter",
+    "muxthird": "Third Party Libraries", "muxwebcode": "Web Dashboard Code",
+    # screens the frontend no longer has (see LEGACY_MODULES)
+    "muxcredits": "Credits", "muxfavourite": "Favourites", "muxretro": "Pickles", "muxstart": "Start-up",
+    "muxsysinfo": "System Info",
 }
+
+# Screens that come first in pickers; every other screen follows alphabetically by title.
+_PRIMARY_SCREENS = ["muxlaunch", "muxplore", "muxcollect", "muxhistory", "muxapp", "muxinfo", "muxconfig"]
+
+
+def _screen_title(screen: str) -> str:
+    return SCREEN_TITLES.get(screen) or FRONTEND_FACTS["screens"].get(screen) or screen
+
+
+def _ordered_screens(ids) -> list[str]:
+    first = [s for s in _PRIMARY_SCREENS if s in ids]
+    rest = sorted((s for s in ids if s not in first), key=lambda s: _screen_title(s).lower())
+    return first + rest
+
+
+# Frontend modules (screens) in the current MustardOS frontend, plus "default" (scheme/default.ini).
+MODULES: dict[str, str] = {s: _screen_title(s) for s in _ordered_screens(FRONTEND_FACTS["screens"])}
+MODULES["default"] = "All screens (default)"
+
+# Screens older MustardOS releases had.  Themes made for them may still ship files such as
+# scheme/muxsysinfo.ini; the editor keeps, lists and validates those files but does not offer the screens.
+LEGACY_MODULES: dict[str, str] = {s: SCREEN_TITLES[s] for s in
+                                  ("muxcredits", "muxfavourite", "muxretro", "muxstart", "muxsysinfo")}
+# Where an old screen's content lives now (None: gone without a replacement).
+MODULE_ALIASES: dict[str, str | None] = {
+    "muxsysinfo": "muxdetail", "muxfavourite": "muxcollect", "muxcredits": None, "muxretro": None,
+    "muxstart": None,
+}
+# Every screen name a theme file may legitimately use.
+KNOWN_MODULES: dict[str, str] = {**MODULES, **LEGACY_MODULES}
+
+
+def module_title(screen: str) -> str:
+    """Readable name of a screen, including retired ones (``"muxsysinfo"`` → ``"System Info (old)"``)."""
+    if screen in MODULES:
+        return MODULES[screen]
+    if screen in LEGACY_MODULES:
+        return f"{LEGACY_MODULES[screen]} (old)"
+    return screen
+
+
+def current_module(screen: str) -> str:
+    """The screen to show for *screen*: retired screens map to their replacement where there is one."""
+    if screen in LEGACY_MODULES:
+        return MODULE_ALIASES.get(screen) or screen
+    return screen
+
+
+# Main-menu style keys for [misc] MENU_STYLE_NAME (common/ui/nav/menu_style.c), needs MustardOS 2612
+MENU_STYLES: list[str] = list(FRONTEND_FACTS["menu_styles"])
 
 ASSET_ROLES = {
     "wall": "Wallpaper",

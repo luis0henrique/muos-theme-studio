@@ -8,6 +8,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if sys.platform == "win32":
+    # Qt's offscreen platform on Windows finds no fonts unless told where they are; its fallback glyphs
+    # measure about twice as wide as Segoe UI, which breaks the narrow-panel tests.
+    os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))
 
 TEMPLATE = ROOT / "resources" / "templates" / "MustardOS-Grid.muxthm"
 EXAMPLES = os.environ.get("MTS_EXAMPLE_THEMES", "")

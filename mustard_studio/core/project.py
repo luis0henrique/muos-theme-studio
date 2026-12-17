@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -199,10 +200,13 @@ class ThemeProject:
         out = []
         if not self.root.exists():
             return out
+        base = os.path.join(str(self.root), "")
         for r, dirs, names in os.walk(self.root):
             dirs.sort()
-            for n in names:
-                out.append(Path(r, n).relative_to(self.root).as_posix())
+            # plain string slicing: Path.relative_to() per file made this ~20x slower on Windows
+            prefix = r[len(base):].replace(os.sep, "/") if r.startswith(base) else ""
+            prefix = prefix + "/" if prefix else ""
+            out.extend(prefix + n for n in names)
         return out
 
     def list_files(self) -> list[str]:
@@ -228,9 +232,14 @@ class ThemeProject:
     def find_nocase(self, rel: str) -> str | None:
         """Case-insensitive lookup, like the frontend's file_exist_nocase()."""
         rel = _norm(rel)
+        hit = self._build_index().get(rel.lower())
+        # On Windows and macOS the disk lookup in exists() ignores case, so it would report the name we asked
+        # for instead of the stored one; the index has the real spelling.
+        if hit is not None and hit != rel and sys.platform in ("win32", "darwin"):
+            return hit
         if self.exists(rel):
             return rel
-        return self._build_index().get(rel.lower())
+        return hit
 
     def dir_exists(self, rel: str) -> bool:
         rel = _norm(rel).lower().rstrip("/") + "/"

@@ -4,7 +4,7 @@ from __future__ import annotations
 import io
 from dataclasses import dataclass
 
-from .constants import ALL_RESOLUTION_NAMES, GLYPH_FORMATS, MODULES
+from .constants import ALL_RESOLUTION_NAMES, GLYPH_FORMATS, KNOWN_MODULES, module_title
 
 IMAGE_EXTS = {"png", "jpg", "jpeg", "bmp", "gif", "webp", "svg", "tga", "qoi", "pcx", "tif", "tiff", "ico"}
 
@@ -38,7 +38,7 @@ class AssetInfo:
 
     def describe(self) -> str:
         res = f" at {self.resolution}" if self.resolution else " (all resolutions)"
-        screen = MODULES.get(self.module, self.module) if self.module else ""
+        screen = module_title(self.module) if self.module else ""
         if self.role == "wall":
             if self.module in ("", "default"):
                 return f"Default wallpaper{res}"
@@ -298,7 +298,7 @@ def find_unusual_assets(files: list[str]) -> list[tuple[str, str]]:
                                                             ".html", ".sh")) and "/rgb/" not in f and \
                 not f.startswith("rgb/"):
             out.append((f, "Not recognised by any MustardOS lookup convention"))
-        if info.role in ("wall", "static", "grid") and info.module and info.module not in MODULES and \
+        if info.role in ("wall", "static", "grid") and info.module and info.module not in KNOWN_MODULES and \
                 info.module != "default":
             out.append((f, f"Unknown screen module '{info.module}'"))
     return out
