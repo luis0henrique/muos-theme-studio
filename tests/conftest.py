@@ -21,6 +21,9 @@ EXAMPLES = os.environ.get("MTS_EXAMPLE_THEMES", "")
 def _cache(tmp_path, monkeypatch):
     monkeypatch.setenv("MTS_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("MTS_SETTINGS_FILE", str(tmp_path / "settings.ini"))
+    # the UI tests written before 0.12 drive the Advanced workspace; Simple-workspace tests switch explicitly
+    from PySide6.QtCore import QSettings
+    QSettings(str(tmp_path / "settings.ini"), QSettings.IniFormat).setValue("workspace", '"advanced"')
 
 
 @pytest.fixture

@@ -20,12 +20,27 @@ TONE = {USED: "success", UNUSED: "muted", PROBLEM: "error"}
 LABEL = {USED: "Used", UNUSED: "Not used", PROBLEM: "Problem"}
 
 
+def feature_tooltip(f: Feature, st: FeatureState) -> str:
+    tip = [f"<b>{html.escape(f.title)}</b> &nbsp;{st.mark} {LABEL[st.status]}", html.escape(f.description)]
+    if st.note:
+        tip.append(html.escape(st.note))
+    if f.needs_newer:
+        tip.append(f"<i>Needs MustardOS {NEWEST} or newer; older firmware ignores it.</i>")
+    if not f.editable:
+        tip.append("<i>View only: the editor shows it but cannot change it yet.</i>")
+    if st.evidence:
+        more = f"<br>… and {len(st.evidence) - 8} more" if len(st.evidence) > 8 else ""
+        tip.append("Found in:<br><code>" + "<br>".join(html.escape(e) for e in st.evidence[:8]) + "</code>" + more)
+    return "<br>".join(tip)
+
+
 class FeaturesPanel(QWidget):
     openFile = Signal(str)                 # a file that shows the feature (double-click)
 
     def __init__(self, ctl: ProjectController, parent=None):
         super().__init__(parent)
         self.ctl = ctl
+        self._dirty = False
         lay = QVBoxLayout(self)
         lay.setContentsMargins(2, 2, 2, 2)
         self.summary = QLabel("")
@@ -56,8 +71,16 @@ class FeaturesPanel(QWidget):
         self._timer.start()
 
     # ------------------------------------------------------------- content
+    def showEvent(self, e) -> None:
+        super().showEvent(e)
+        if self._dirty:
+            self._timer.start()
+
     def refresh(self) -> None:
         self._timer.stop()
+        self._dirty = not self.isVisible() and self.ctl.project is not None
+        if self._dirty:                          # hidden (Simple workspace or a background tab)
+            return
         if self.ctl.project is None or self.ctl.busy:
             self.states = []
             self.tree.clear()
@@ -102,17 +125,8 @@ class FeaturesPanel(QWidget):
         it.setForeground(1, QBrush(tc.colour("info")))
         if st.note:
             it.setText(0, f"{st.mark}  {f.title}  ·  {st.note}")
-        tip = [f"<b>{html.escape(f.title)}</b> &nbsp;{st.mark} {LABEL[st.status]}", html.escape(f.description)]
-        if st.note:
-            tip.append(html.escape(st.note))
-        if f.needs_newer:
-            tip.append(f"<i>Needs MustardOS {NEWEST} or newer; older firmware ignores it.</i>")
-        if not f.editable:
-            tip.append("<i>View only: the editor shows it but cannot change it yet.</i>")
-        if st.evidence:
-            more = f"<br>… and {len(st.evidence) - 8} more" if len(st.evidence) > 8 else ""
-            tip.append("Found in:<br><code>" + "<br>".join(html.escape(e) for e in st.evidence[:8]) + "</code>" + more)
-        it.setToolTip(0, "<br>".join(tip))
+        tip = feature_tooltip(f, st)
+        it.setToolTip(0, tip)
         it.setToolTip(1, it.toolTip(0))
         return it
 

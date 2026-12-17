@@ -120,6 +120,18 @@ QScrollBar::add-page, QScrollBar::sub-page {{ background:none; }}
 *[tone="accent"] {{ color:{c['accent_text']}; }}
 *[tone="readonly"] {{ color:{c['readonly']}; }}
 QLabel[role="title"] {{ font-weight:bold; font-size:13px; }}
+QLabel[role="badge"] {{ border:1px solid {c['border_strong']}; border-radius:3px; padding:0px 4px; font-size:10px; }}
+QLabel[role="sechint"] {{ color:{c['muted']}; font-size:11px; }}
+QToolButton[role="section"] {{ border:0; border-radius:0; padding:5px 4px; font-weight:bold; text-align:left;
+              color:{c['text_dim']}; }}
+QToolButton[role="section"]:hover {{ background:{c['hover']}; color:{c['text']}; }}
+QPushButton[role="seg"] {{ border-radius:0; padding:3px 10px; }}
+QPushButton[role="add"] {{ padding:0px 6px; min-height:0px; font-size:11px; color:{c['accent_text']}; }}
+QWidget[role="featrow"]:hover {{ background:{c['hover']}; }}
+QListWidget[role="screens"] {{ border:0; background:transparent; }}
+QListWidget[role="screens"]::item {{ padding:4px 8px; border-radius:4px; }}
+QListWidget[role="screens"]::item:selected {{ background:{c['accent_sel']}; color:{c['text']}; }}
+QListWidget[role="screens"]::item:hover {{ background:{c['hover']}; }}
 QLabel[role="thumb"] {{ background:{c['base']}; border:1px solid {c['border']}; border-radius:3px; }}
 QLineEdit[invalid="true"] {{ border:1px solid {c['error']}; }}
 QLabel#res_chip {{ border:1px solid {c['border_strong']}; border-radius:8px; padding:1px 8px; color:{c['text_dim']}; }}

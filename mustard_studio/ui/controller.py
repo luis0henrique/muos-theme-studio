@@ -19,6 +19,7 @@ from .undo import run_and_record
 class EditPolicy:
     """Where visual edits are written. See ThemeResolver.edit_target()."""
     target: str = "source"     # source | module | default | global | json | json-screen | json-all | alt-json
+    scope: str = ""            # Simple workspace "Changes apply to" (core.layout_switch.SCOPES); wins when set
 
 
 @dataclass
@@ -228,7 +229,16 @@ class ProjectController(QObject):
 
     # ------------------------------------------------------------------- edits
     def target_for(self, section: str, key: str, policy: str | None = None) -> str:
+        if policy is None and self.policy.scope:
+            from ..core.layout_switch import scope_policy
+            policy = scope_policy(self.resolver, self.policy.scope)
         return self.resolver.edit_target(self.module, section, key, policy or self.policy.target)
+
+    def set_scope(self, scope: str) -> None:
+        """Simple workspace: where edits go, in plain terms (this screen / all screens / ...)."""
+        from ..core.layout_switch import SCOPES
+        self.policy.scope = scope or ""
+        self.message.emit("Changes now apply to: " + dict(SCOPES).get(scope, scope).lower())
 
     def _expand(self, changes):
         r = self.resolver

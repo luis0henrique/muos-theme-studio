@@ -224,9 +224,9 @@ def test_6_toolbar(qtbot, win):
     tb = win.main_toolbar
     texts = [a.text().replace("&", "") for a in tb.actions() if not a.isSeparator()]
     assert texts == ["Open Theme…", "Save", "Export Theme…", "Preview", "Undo", "Redo", "Validate Theme",
-                     "Manage Resolutions…", "Manage Alternatives…"]
+                     "Manage Resolutions…", "Manage Alternatives…", "", "Simple", "Advanced"]
     assert "New Project…" not in texts and win.a_new in win.menuBar().actions()[0].menu().actions()
-    assert all(not a.icon().isNull() for a in tb.actions() if not a.isSeparator())
+    assert all(not a.icon().isNull() for a in tb.actions() if not a.isSeparator() and a.text())
     for a in (win.a_zoom_in, win.a_zoom_out, win.a_fit, win.a_actual):
         assert a not in tb.actions() and not a.shortcut().isEmpty()
     assert win.canvas_header.findChildren(type(win.btn_edit))

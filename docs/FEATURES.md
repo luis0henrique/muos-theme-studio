@@ -48,6 +48,12 @@
   ● used / ○ not used / ⚠ problem, with a short note, the files that show it (tooltip), and labels for
   "2612" (needs newer firmware) and "view only" (not editable yet). Statuses come from `core/features.py`.
 - ✅ Scheme Editor rows show the same marks; MustardOS defaults are dimmed
+- ✅ Simple workspace (default for new users; Simple / Advanced in the toolbar and View menu, remembered,
+  each with its own panel layout): Screens list and the feature list on the left with collapsible
+  sections and "+ Add" where an action exists; Screen panel on the right with the Layout switcher
+  (List / Grid / Carousel in one click, columns/rows or items shown; Free shown as 2612, not yet editable)
+  and "Changes apply to" (where it is set now / this screen / all screens / whole theme / this alternative);
+  Properties Inspector below. Each switch is one undo step and the status bar names the changed file.
 
 ## Assets
 - ✅ Asset library with thumbnails, categories, resolution filter, metadata (real format detection)

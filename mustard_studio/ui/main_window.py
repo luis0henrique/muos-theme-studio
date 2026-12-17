@@ -11,7 +11,8 @@ from PySide6.QtCore import QByteArray, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QImage
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFileDialog, QFormLayout, QTabWidget,
                                QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu,
-                               QMessageBox, QPushButton, QStackedWidget, QToolBar, QVBoxLayout, QWidget)
+                               QMessageBox, QPushButton, QSizePolicy, QStackedWidget, QToolBar, QVBoxLayout,
+                               QWidget)
 
 from .. import __version__
 from ..core.assets import classify
@@ -44,6 +45,7 @@ from .tasks import TaskManager, TaskStatusWidget
 from .theme_colours import set_tone
 from .validation_panel import ValidationPanel
 from .features_panel import FeaturesPanel
+from .simple import ScreenPanel, SimpleSidebar
 
 DOCS_ONLINE = "https://muos.dev/themes/structure"
 LAYOUT_VERSION = 4
@@ -121,14 +123,17 @@ class MainWindow(QMainWindow):
         self._build_statusbar()
         self._connect()
         self._apply_prefs()
+        for d in (self.d_simple_left, self.d_simple_right):
+            d.hide()
         self._default_state = self.saveState()
         geo = self.prefs.s.value("geometry")
-        state = self.prefs.s.value("window_state") if self.prefs.get("layout_version", 0) == LAYOUT_VERSION else None
         if isinstance(geo, QByteArray):
             self.restoreGeometry(geo)
-        if isinstance(state, QByteArray):
-            self.restoreState(state)
+        if self.prefs.get("layout_version", 0) == LAYOUT_VERSION:
             self.scheme.restore_layout(self.prefs.get("scheme_layout", None))
+        self.workspace = ""
+        # Simple is the default for new users; a chosen workspace is remembered
+        self.set_workspace(self.prefs.get("workspace", "simple"), save=False)
         self._recovery_timer = QTimer(self)
         self._recovery_timer.timeout.connect(self._write_recovery)
         self._autosave_timer = QTimer(self)
@@ -157,6 +162,80 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(editor)
         self.setCentralWidget(self.stack)
 
+    # feature id -> what "+ Add" does in the Simple workspace (more come with later updates)
+    FEATURE_ADD = {"alternatives": "manage_alternatives", "resolutions": "_add_resolution",
+                   "grid": "_add_grid", "carousel": "_add_carousel"}
+
+    def add_feature(self, feature_id: str) -> None:
+        slot = self.FEATURE_ADD.get(feature_id)
+        if slot:
+            getattr(self, slot)()
+
+    def _add_resolution(self) -> None:
+        self.manage_resolutions(add=True)
+
+    def _add_grid(self) -> None:
+        self.ctl.screen_jump("muxlaunch")
+        self.screen_panel.switch("grid")
+
+    def _add_carousel(self) -> None:
+        self.ctl.screen_jump("muxlaunch")
+        self.screen_panel.switch("carousel")
+
+    # -------------------------------------------------------------- workspaces
+    SIMPLE_ONLY = ("d_simple_left", "d_simple_right")
+
+    def _state_key(self, workspace: str) -> str:
+        return "window_state" if workspace == "advanced" else f"window_state_{workspace}"
+
+    def set_workspace(self, workspace: str, save: bool = True) -> None:
+        """Simple (screens, features, layout switcher) or Advanced (every panel). Each keeps its own layout."""
+        workspace = "advanced" if workspace == "advanced" else "simple"
+        if save and self.workspace:
+            self.prefs.s.setValue(self._state_key(self.workspace), self.saveState())
+        self.workspace = workspace
+        self.prefs.set("workspace", workspace)
+        simple = workspace == "simple"
+        state = self.prefs.s.value(self._state_key(workspace)) \
+            if self.prefs.get("layout_version", 0) == LAYOUT_VERSION else None
+        if isinstance(state, QByteArray) and self.restoreState(state):
+            pass
+        elif simple:
+            self._simple_default_layout()
+        else:
+            self.restoreState(self._default_state)
+            for d in self._docks():
+                d.setVisible(d.objectName() not in ("dock_simple_left", "dock_simple_right"))
+        for name in self.SIMPLE_ONLY:
+            getattr(self, name).setVisible(simple)
+        if simple:
+            self.d_inspector.show()
+        self.preview_bar2.setVisible(not simple)
+        for a in self._advanced_tools:
+            if simple:
+                self.main_toolbar.removeAction(a)
+            elif a not in self.main_toolbar.actions():
+                self.main_toolbar.insertAction(self._ws_sep, a)
+        self.a_simple.setChecked(simple)
+        self.a_advanced.setChecked(not simple)
+        self.canvas_header.setVisible(True)
+
+    def _simple_default_layout(self) -> None:
+        for d in self._docks():
+            d.setVisible(d.objectName() in ("dock_simple_left", "dock_simple_right", "dock_inspector"))
+        for d in self._docks():
+            if d.isVisible() and d.isFloating():
+                d.setFloating(False)
+        for d in self._docks():
+            self.removeDockWidget(d)           # out of every tab group; Advanced restores its own layout
+        self.addDockWidget(Qt.LeftDockWidgetArea, self.d_simple_left)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.d_simple_right)
+        self.splitDockWidget(self.d_simple_right, self.d_inspector, Qt.Vertical)
+        for d in (self.d_simple_left, self.d_simple_right, self.d_inspector):
+            d.show()
+        self.resizeDocks([self.d_simple_left, self.d_simple_right], [290, 380], Qt.Horizontal)
+        self.resizeDocks([self.d_simple_right, self.d_inspector], [210, 600], Qt.Vertical)
+
     def _dock(self, title: str, widget: QWidget, area, name: str) -> QDockWidget:
         d = QDockWidget(title, self)
         d.setObjectName(name)
@@ -167,8 +246,8 @@ class MainWindow(QMainWindow):
         return d
 
     def _docks(self) -> list[QDockWidget]:
-        names = ("d_explorer", "d_features", "d_assets", "d_inspector", "d_colours", "d_scheme", "d_raw", "d_valid",
-                 "d_device")
+        names = ("d_simple_left", "d_simple_right", "d_explorer", "d_features", "d_assets", "d_inspector",
+                 "d_colours", "d_scheme", "d_raw", "d_valid", "d_device")
         return [d for d in (getattr(self, n, None) for n in names)
                 if d is not None]
 
@@ -192,6 +271,13 @@ class MainWindow(QMainWindow):
                                    Qt.RightDockWidgetArea, "dock_device")
         self.colours = ColourEditorPanel(self.ctl)
         self.d_colours = self._dock("Colour Editor", self.colours, Qt.RightDockWidgetArea, "dock_colours")
+        # Simple workspace (docs/mockups/simple_workspace.html)
+        self.simple_left = SimpleSidebar(self.ctl, addable=set(self.FEATURE_ADD))
+        self.simple_left.addFeature.connect(self.add_feature)
+        self.d_simple_left = self._dock("Screens and features", self.simple_left, Qt.LeftDockWidgetArea,
+                                        "dock_simple_left")
+        self.screen_panel = ScreenPanel(self.ctl)
+        self.d_simple_right = self._dock("Screen", self.screen_panel, Qt.RightDockWidgetArea, "dock_simple_right")
         self.splitDockWidget(self.d_explorer, self.d_assets, Qt.Vertical)
         self.tabifyDockWidget(self.d_explorer, self.d_features)
         self.d_explorer.raise_()
@@ -344,6 +430,14 @@ class MainWindow(QMainWindow):
         self.a_snap = A("&Snapping", self._toggle_view, "Ctrl+Alt+S", checkable=True)
         self.a_clear_guides = A("Clear Guides", self.clear_guides)
         self.a_reset_layout = A("Reset Workspace Layout", self.reset_layout)
+        self.a_simple = A("Simple", lambda: self.set_workspace("simple"), checkable=True, name="act_ws_simple",
+                          tip="Screens, theme features and the essentials of the selected item")
+        self.a_advanced = A("Advanced", lambda: self.set_workspace("advanced"), checkable=True,
+                            name="act_ws_advanced", tip="Every panel: files, assets, scheme keys, INI editor, "
+                                                         "validation and device settings")
+        grp = QActionGroup(self)
+        grp.addAction(self.a_simple)
+        grp.addAction(self.a_advanced)
         self.a_mode = A("Preview", self.toggle_mode, "F5", checkable=True, name="act_previewmode",
                         tip="Switch between Editing Mode and Preview Mode (interactive navigation)")
         self.a_settings = A("Project &Settings…", self.project_settings)
@@ -418,6 +512,9 @@ class MainWindow(QMainWindow):
             m.addAction(a)
         m.addSeparator()
         m.addAction(self.a_mode)
+        m.addSeparator()
+        m.addAction(self.a_simple)
+        m.addAction(self.a_advanced)
         panels = m.addMenu("Toggle &Panels")
         for d in self._docks():
             panels.addAction(d.toggleViewAction())
@@ -461,6 +558,12 @@ class MainWindow(QMainWindow):
         tb.addAction(self.a_validate)
         tb.addAction(self.a_res)
         tb.addAction(self.a_alts)
+        self._advanced_tools = [self.a_validate, self.a_res, self.a_alts]   # menus only in Simple
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self._ws_sep = tb.addWidget(spacer)
+        tb.addAction(self.a_simple)
+        tb.addAction(self.a_advanced)
         self._build_canvas_header()
         self.addToolBarBreak()
         self.addToolBar(self.preview_bar)
@@ -502,10 +605,13 @@ class MainWindow(QMainWindow):
                          ("default.ini", "default"), ("global.ini", "global")):
             self.target_combo.addItem(label, v)
         self.target_combo.setToolTip("Which scheme file receives visual edits from the canvas")
-        self.target_combo.currentIndexChanged.connect(
-            lambda _i: setattr(self.ctl.policy, "target", self.target_combo.currentData()))
+        self.target_combo.currentIndexChanged.connect(self._target_combo_changed)
         pb.addWidget(self.target_combo)
         self._syncing = False
+
+    def _target_combo_changed(self, _i: int) -> None:
+        self.ctl.policy.target = self.target_combo.currentData()
+        self.ctl.policy.scope = ""            # the Advanced choice replaces the Simple "Changes apply to"
 
     def _apply_icons(self) -> None:
         """All action icons come from the central registry (icons.ACTION_ICONS)."""
@@ -899,7 +1005,7 @@ class MainWindow(QMainWindow):
             e.ignore()
             return
         self.prefs.s.setValue("geometry", self.saveGeometry())
-        self.prefs.s.setValue("window_state", self.saveState())
+        self.prefs.s.setValue(self._state_key(self.workspace), self.saveState())
         self.prefs.set("scheme_layout", self.scheme.save_layout())
         self.prefs.set("layout_version", LAYOUT_VERSION)
         self._clear_recovery()
@@ -1146,9 +1252,12 @@ class MainWindow(QMainWindow):
             self.canvas.update()
 
     def reset_layout(self) -> None:
+        if self.workspace == "simple":
+            self._simple_default_layout()
+            return
         self.restoreState(self._default_state)
         for d in self._docks():
-            d.show()
+            d.setVisible(d.objectName() not in ("dock_simple_left", "dock_simple_right"))
         self.scheme.restore_layout(None)
         self.scheme.split.setSizes([self.scheme.sections.sizeHint().width(), 10_000])
 

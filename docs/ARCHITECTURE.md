@@ -12,6 +12,7 @@ mustard_studio/
     json_document.py   lossless theme.json editing; scheme key <-> JSON path; "<file>#modules/<screen>" targets
     versions.py        version.txt targets and features that need MustardOS 2612
     features.py        feature catalogue: every theme capability, detection, status (used / not used / problem)
+    layout_switch.py   list / grid / carousel per screen ([grid] counts, frontend grid.c rules) + "Changes apply to"
     assets.py          asset roles, naming conventions, classification, conversion, image ops
     validation.py      ValidationReport + safe automatic fixes
     export.py          export + archive verification
@@ -35,6 +36,7 @@ mustard_studio/
     inspector.py / property_panel.py / widgets.py   properties UI
     scheme_editor.py / raw_editor.py / explorer.py / asset_library.py / validation_panel.py /
     features_panel.py
+    simple.py          Simple workspace: Screens + Theme features sidebar, Screen panel (layout switcher, scope)
     tasks.py           TaskManager (QThreadPool) + status-bar progress widget; exclusive lock, cancel
     icons.py           central icon registry (action objectName → Tabler SVG), recoloured per UI theme
     theme_colours.py   editor UI colour tokens (accent + semantic); never used by the MustardOS preview

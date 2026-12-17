@@ -382,6 +382,7 @@ class ThemeResolver:
           json-screen - this screen's section in that theme.json (``#modules/<screen>``)
           json-all    - the root theme.json; see expand_target() for writing every theme.json
           alt-json    - alternate/<alternative>.json
+          alternative - the active alternative's own file (.json or .ini)
         """
         eff = self.effective(module).get((section, key))
         dim = self.choice.folder
@@ -396,6 +397,12 @@ class ThemeResolver:
             return screen_target(rel, module) if policy == "json-screen" else rel
         if policy == "json-all":
             return ALL_THEME_JSON
+        if policy == "alternative" and self.alternative:
+            for ext in ("json", "ini"):
+                ref = self.view.find(f"alternate/{self.alternative}.{ext}")
+                if ref and not ref.startswith("<"):
+                    return ref
+            return f"alternate/{self.alternative}.{'json' if self.uses_json() else 'ini'}"
         if policy == "alt-json" and self.alternative:
             ref = self.view.find(f"alternate/{self.alternative}.json")
             return ref if ref and not ref.startswith("<") else f"alternate/{self.alternative}.json"

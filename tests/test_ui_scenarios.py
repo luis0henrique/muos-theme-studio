@@ -260,3 +260,59 @@ def test_scenario_features_panel_lists_groups_and_marks(qtbot, tmp_path):
     item = w.scheme.panel._rows.get(("header", "HEADER_TEXT"), (None,))[0]
     if item is not None:
         assert item.text(0)[0] in "●○⚠"
+
+
+def test_scenario_simple_workspace_layout_switch(qtbot, tmp_path):
+    """Phase 3 acceptance: a new user lands in Simple and switches the main menu between list, grid and carousel
+    with one click each; the preview and the files follow the MustardOS rules."""
+    import os
+    from PySide6.QtCore import QSettings
+    from mustard_studio.core.layout_switch import current_layout
+    QSettings(os.environ["MTS_SETTINGS_FILE"], QSettings.IniFormat).remove("workspace")     # a new user
+    src = tmp_path / "Grid.muxthm"
+    src.write_bytes(TEMPLATE.read_bytes())
+    w = _window(qtbot)
+    assert w.workspace == "simple"
+    assert w.d_simple_left.isVisible() and w.d_simple_right.isVisible() and w.d_inspector.isVisible()
+    assert not w.d_explorer.isVisible() and not w.d_scheme.isVisible() and not w.preview_bar2.isVisible()
+    _open(qtbot, w, src)
+    w.simple_left.refresh()
+    assert w.ctl.nav.screen.module == "muxlaunch"
+    panel = w.screen_panel
+    for mode in ("list", "carousel", "grid"):
+        qtbot.mouseClick(panel.mode_buttons[mode], Qt.LeftButton)                 # one click
+        qtbot.wait(20)
+        assert current_layout(w.ctl.resolver, "muxlaunch") == mode
+        assert panel.mode_buttons[mode].isChecked()
+        _render(qtbot, w)
+        cells = [e for e in w.ctl.elements if e.id.startswith("grid.cell.")]
+        assert (len(cells) == 0) == (mode == "list"), mode
+        if mode == "carousel":
+            assert len(cells) == 5
+    # every switch is one undo step
+    w.ctl.undo.undo()
+    assert current_layout(w.ctl.resolver, "muxlaunch") == "carousel"
+    # grid size from the panel
+    w.ctl.undo.redo()
+    panel.cols.setValue(3)
+    panel.rows.setValue(3)
+    panel._size_edited()
+    assert (w.ctl.resolver.value("muxlaunch", "grid", "COLUMN_COUNT"),
+            w.ctl.resolver.value("muxlaunch", "grid", "ROW_COUNT")) == (3, 3)
+    # "Changes apply to" drives where canvas and inspector edits go
+    panel.scope.setCurrentIndex(panel.scope.findData("all"))
+    assert w.ctl.target_for("header", "HEADER_TEXT").endswith("default.ini")
+    # screens list jumps; the screen panel follows
+    item = next(w.simple_left.screens.item(i) for i in range(w.simple_left.screens.count())
+                if w.simple_left.screens.item(i).data(Qt.UserRole) == "muxinfo")
+    w.simple_left._screen_clicked(item)
+    assert w.ctl.nav.screen.module == "muxinfo" and not panel.mode_buttons["grid"].isEnabled()
+    # features: sections collapse and the choice is remembered; switching workspaces keeps each layout
+    sec = w.simple_left.groups["Layout"]
+    sec.set_open(False)
+    assert not sec.body.isVisible() and QSettings().value(sec.key, True, type=bool) is False
+    assert w.simple_left.rows["grid"].state.status == "used"
+    w.set_workspace("advanced")
+    assert w.d_explorer.isVisible() and not w.d_simple_left.isVisible()
+    w.set_workspace("simple")
+    assert w.d_simple_left.isVisible() and not w.d_explorer.isVisible()

@@ -287,7 +287,7 @@ def test_g_side_panels_resize_and_persist(qtbot, win, tmp_path):
 def test_h_toolbar_icons_and_menus(qtbot, win):
     from mustard_studio.ui.icons import missing_action_icons
     texts = [a.text().replace("&", "") for a in win.main_toolbar.actions() if not a.isSeparator()]
-    assert texts[-2:] == ["Manage Resolutions…", "Manage Alternatives…"]
+    assert texts[-5:] == ["Manage Resolutions…", "Manage Alternatives…", "", "Simple", "Advanced"]
     assert "Generate Preview Image…" not in texts
     project_menu = next(a.menu() for a in win.menuBar().actions() if a.text() == "&Project")
     assert win.a_preview_img in project_menu.actions()

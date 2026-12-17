@@ -130,6 +130,7 @@ class SchemeEditor(QWidget):
 
     def _target_changed(self, _i: int) -> None:
         kind, val = self.target.currentData()
+        self.ctl.policy.scope = ""            # an Advanced choice replaces the Simple "Changes apply to"
         if kind == "policy":
             self.ctl.policy.target = val
             self.panel.explicit_target = None
