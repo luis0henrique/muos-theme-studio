@@ -210,3 +210,25 @@ def test_scenario_f_data_preservation(qtbot, tmp_path):
     w.ctl.undo.clear()
     w.ctl.project.overlay.clear()
     w.ctl.project._ini_dirty.clear()
+
+
+def test_scenario_json_theme_shadowed_write_is_fixed(qtbot, tmp_path):
+    """Phase 1: the official JSON-only theme opens editable; an edit hidden by the active alternative's JSON
+    is reported and the one-click answer writes it where the device reads it."""
+    import shutil
+    from pathlib import Path
+    src = tmp_path / "MustardOS"
+    shutil.copytree(Path(__file__).resolve().parent / "fixtures" / "mustardos_official", src)
+    w = _window(qtbot)
+    _open(qtbot, w, src)
+    w.ctl.set_resolution("720x720")
+    r = w.ctl.resolver
+    eff = r.effective(w.ctl.module)[("help", "HELP_BORDER")]
+    assert eff.layer.editable and eff.layer.path == "alternate/muOS.json"
+    w.ctl.set_value("help", "HELP_BORDER", "00FF00", file="720x720/theme.json")   # dialog answers Yes
+    qtbot.wait(20)
+    assert w.ctl.resolver.effective(w.ctl.module)[("help", "HELP_BORDER")].raw == "00FF00"
+    assert '"border": "#00FF00"' in w.ctl.project.get_text("alternate/muOS.json")
+    w.ctl.undo.undo()
+    w.ctl.undo.undo()
+    assert w.ctl.resolver.effective(w.ctl.module)[("help", "HELP_BORDER")].raw != "00FF00"

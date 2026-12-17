@@ -13,7 +13,10 @@ Writes:
 * ``mustard_studio/core/data/frontend_facts.json``: screens (with titles), interface sound names, menu style
   keys, theme style-tweak keys and ``layout/<screen>.json`` keys, plus the frontend commit it came from;
 * ``mustard_studio/core/data/scheme_fields.json``: the scheme key table (same extractor as
-  ``tools/extract_schema.py``).
+  ``tools/extract_schema.py``);
+* ``mustard_studio/core/data/theme_json_paths.json`` (download mode only): where the official MustardOS theme
+  (MustardOS/internal, share/theme/MustardOS/theme.json) puts each key, used when the editor adds a key to a
+  theme.json.
 
 Run it before every release (``--check`` is meant for CI) so the editor follows firmware changes.
 """
@@ -34,6 +37,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "mustard_studio" / "core" / "data"
 FACTS_FILE = DATA / "frontend_facts.json"
 SCHEMA_FILE = DATA / "scheme_fields.json"
+PATHS_FILE = DATA / "theme_json_paths.json"
+OFFICIAL_THEME_JSON = "https://raw.githubusercontent.com/MustardOS/internal/{ref}/share/theme/MustardOS/theme.json"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from extract_schema import extract as extract_schema  # noqa: E402
@@ -238,13 +243,30 @@ def main(argv: list[str] | None = None) -> int:
     if args.frontend is None:
         try:
             with downloaded_frontend(args.ref) as (fe, commit):
-                return sync(fe, commit, args.check)
+                rc = sync(fe, commit, args.check)
+            return max(rc, sync_paths(args.check))
         except OSError as e:
             print(f"could not download {REPO} {args.ref}: {e}", file=sys.stderr)
             return 2
     if not (args.frontend / "common" / "display" / "theme.c").exists():
         ap.error(f"{args.frontend} does not look like a MustardOS frontend checkout")
     return sync(args.frontend, None, args.check)
+
+
+def sync_paths(check: bool, ref: str = "main") -> int:
+    """Regenerate theme_json_paths.json from the official theme's theme.json."""
+    sys.path.insert(0, str(ROOT))
+    from mustard_studio.core.json_document import build_conventions
+    from mustard_studio.core.scheme_schema import load_schema
+    paths = build_conventions(json.loads(_get(OFFICIAL_THEME_JSON.format(ref=ref))), load_schema())
+    old = json.loads(PATHS_FILE.read_text(encoding="utf-8")) if PATHS_FILE.exists() else {}
+    print("theme_json_paths.json: " + ("up to date" if old == paths else "changed"))
+    if old == paths:
+        return 0
+    if check:
+        return 1
+    PATHS_FILE.write_text(json.dumps(paths, indent=1) + "\n", encoding="utf-8", newline="\n")
+    return 0
 
 
 def sync(fe: Path, commit: str | None, check: bool) -> int:

@@ -97,7 +97,7 @@ def plan_replace(resolver, uses: list[ColourUse], mode: str, target_for, alt_fil
         elif u.path is None:
             rows.append(ReplaceRow(u, target_for(u.section, u.key), "built-in default: an override is created"))
         elif not u.editable:
-            rows.append(ReplaceRow(u, None, "read-only source (packaged alternative or theme.json)"))
+            rows.append(ReplaceRow(u, None, "read-only source (packaged .muxalt alternative)"))
         else:
             rows.append(ReplaceRow(u, u.path))
     return rows

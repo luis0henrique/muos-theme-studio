@@ -88,6 +88,7 @@ def validate(project: ThemeProject) -> ValidationReport:
     for meta in ("version.txt", "credits.txt"):
         if meta not in lower:
             rep.add("info", "metadata", f"{meta} is missing (recommended).", meta)
+    _check_version(project, rep, "version.txt" in lower)
     has_scheme = any(_is_scheme_path(f) for f in files) or any(f.lower().endswith("theme.json") for f in files)
     if not has_scheme:
         rep.add("error", "structure", "No scheme files found (scheme/*.ini or <resolution>/scheme/*.ini). The theme "
@@ -248,6 +249,25 @@ def validate(project: ThemeProject) -> ValidationReport:
     return rep
 
 
+def _check_version(project: ThemeProject, rep: ValidationReport, has_file: bool) -> None:
+    from .versions import KNOWN, NEWEST, family, is_known, newer_features, theme_version
+    version = theme_version(project)
+    if has_file and not version:
+        rep.add("warning", "version", "version.txt is empty. MustardOS loads a theme only when version.txt "
+                                      "matches the firmware version.", "version.txt",
+                fix=f"version:{NEWEST}", fix_label=f"Set version.txt to {NEWEST}")
+    elif version and not is_known(version):
+        rep.add("warning", "version", f"version.txt says '{version}', which no MustardOS release accepts "
+                                      f"(known: {', '.join(KNOWN)}). The device would use its built-in theme "
+                                      "instead.", "version.txt")
+    if not version or family(version) == NEWEST or not is_known(version):
+        return
+    for feature, path in newer_features(project):
+        rep.add("warning", "version", f"{feature} needs MustardOS {NEWEST}, but version.txt targets {version}: "
+                                      f"older firmware ignores it.", path,
+                fix=f"version:{NEWEST}", fix_label=f"Target MustardOS {NEWEST}")
+
+
 def apply_fix(project: ThemeProject, issue: Issue) -> dict[str, bytes | None]:
     """Compute the file changes for an automatic fix (applied by the caller via undo)."""
     out: dict[str, bytes | None] = {}
@@ -261,6 +281,9 @@ def apply_fix(project: ThemeProject, issue: Issue) -> dict[str, bytes | None]:
                 doc.set(line.section, line.key, value)
                 break
         out[issue.path] = doc.to_bytes()
+    elif issue.fix.startswith("version:"):
+        cur = project.get_text("version.txt") or ""
+        out["version.txt"] = (issue.fix.split(":", 1)[1] + ("\n" if cur.endswith("\n") else "")).encode("utf-8")
     elif issue.fix == "create_name":
         out["name.txt"] = (project.display_name or "My Theme").encode("utf-8")
     elif issue.fix == "convert_png":

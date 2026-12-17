@@ -1,0 +1,4 @@
+JSON scheme files and text metadata of the official MustardOS theme, used as test fixtures
+(lossless round-trip and the Phase 1 editing scenario). Images, sounds and glyphs are left out.
+
+Source: https://github.com/MustardOS/internal/tree/8c921b4/share/theme/MustardOS (GPL-3.0)

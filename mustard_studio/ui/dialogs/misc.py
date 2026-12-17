@@ -250,10 +250,18 @@ class MetadataDialog(QDialog):
             if rel == "credits.txt":
                 e = QPlainTextEdit(project.get_text(rel) or "")
                 e.setMaximumHeight(120)
+            elif rel == "version.txt":
+                e = self._version_box((project.get_text(rel) or "").strip())
             else:
                 e = QLineEdit((project.get_text(rel) or "").strip())
             self.edits[rel] = e
-            lay.addRow(label, e)
+            lay.addRow("Made for" if rel == "version.txt" else label, e)
+            if rel == "version.txt":
+                self.version_note = QLabel()
+                self.version_note.setWordWrap(True)
+                lay.addRow("", self.version_note)
+                e.currentTextChanged.connect(self._version_changed)
+                self._version_changed(e.currentText())
         legacy = [f for f in project.list_files() if f.lower() in ("theme_name.txt",)]
         if legacy:
             lay.addRow(QLabel(f"<i>Note: {legacy[0]} is not read by MustardOS; name.txt is.</i>"))
@@ -265,10 +273,38 @@ class MetadataDialog(QDialog):
         bb.rejected.connect(self.reject)
         lay.addRow(bb)
 
+    def _version_box(self, current: str) -> QComboBox:
+        from ...core.versions import VERSIONS
+        box = QComboBox()
+        box.setEditable(True)
+        box.setToolTip("Written to version.txt. MustardOS loads the theme only on firmware that accepts this "
+                       "version; otherwise the device uses its built-in theme.")
+        for version, label in VERSIONS:
+            box.addItem(version)
+            box.setItemData(box.count() - 1, label, Qt.ToolTipRole)
+        box.setCurrentText(current)
+        return box
+
+    def _version_changed(self, text: str) -> None:
+        from ...core.versions import NEWEST, VERSIONS, family, is_known, newer_features
+        text = text.strip()
+        if not text:
+            note = "No version: MustardOS will not load the theme."
+        elif not is_known(text):
+            note = "No MustardOS release accepts this version."
+        else:
+            note = dict(VERSIONS)[family(text)] + "."
+            if family(text) != NEWEST:
+                used = [name for name, _f in newer_features(self.project)]
+                if used:
+                    note += f" This theme uses features that need {NEWEST}: " + "; ".join(used) + "."
+        self.version_note.setText(note)
+
     def changes(self) -> dict[str, bytes]:
         out = {}
         for rel, e in self.edits.items():
-            text = e.toPlainText() if isinstance(e, QPlainTextEdit) else e.text()
+            text = e.toPlainText() if isinstance(e, QPlainTextEdit) else \
+                e.currentText() if isinstance(e, QComboBox) else e.text()
             cur = self.project.get_text(rel)
             if (cur or "").strip() != text.strip():
                 if cur is None and not text.strip():

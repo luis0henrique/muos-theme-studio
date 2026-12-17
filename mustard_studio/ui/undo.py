@@ -56,7 +56,13 @@ def run_and_record(stack, project: ThemeProject, text: str, paths: list[str], ac
                    merge_key: str = "") -> bool:
     """Snapshot paths, run action(), push a command if anything changed."""
     before = {p: project.snapshot(p) for p in paths}
-    action()
+    try:
+        action()
+    except Exception:
+        for p, data in before.items():          # leave no half-applied edit behind
+            if project.snapshot(p) != data:
+                project.restore_state(p, data)
+        raise
     after_paths = set(paths)
     after = {p: project.snapshot(p) for p in after_paths}
     if all(before.get(p) == after.get(p) for p in after_paths):

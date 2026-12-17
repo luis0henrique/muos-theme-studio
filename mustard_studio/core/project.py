@@ -393,6 +393,40 @@ class ThemeProject:
         if doc and doc.remove(section, key):
             self.ini_changed(rel)
 
+    # ------------------------------------------------------- scheme (INI or JSON)
+    def scheme_set(self, target: str, section: str, key: str, value: str) -> None:
+        """Write [section] KEY to an INI file or a theme.json-style file.
+
+        target is a theme-relative path; for JSON it may end in ``#modules/<screen>`` to write
+        into that screen's section."""
+        from .json_document import is_json_target, split_target
+        if not is_json_target(target):
+            self.ini_set(target, section, key, value)
+            return
+        from .scheme_schema import load_schema
+        rel, module = split_target(target)
+        f = load_schema().get(section, key)
+        doc = self._json_doc(rel)
+        if doc.set_scheme(section, key, value, f.type if f else "str", module):
+            self.write_bytes(rel, doc.to_bytes())
+
+    def scheme_remove(self, target: str, section: str, key: str) -> None:
+        from .json_document import is_json_target, split_target
+        if not is_json_target(target):
+            self.ini_remove(target, section, key)
+            return
+        rel, module = split_target(target)
+        if not self.exists(rel):
+            return
+        doc = self._json_doc(rel)
+        if doc.remove_scheme(section, key, module):
+            self.write_bytes(rel, doc.to_bytes())
+
+    def _json_doc(self, rel: str):
+        """The JSON document at rel ({} when missing). Raises ValueError for a file that is not valid JSON."""
+        from .json_document import JsonDocument
+        return JsonDocument.from_bytes(self.read_bytes(rel)) if self.exists(rel) else JsonDocument("{}\n")
+
     def set_ini_text(self, rel: str, text: str) -> None:
         rel = _norm(rel)
         created = not self.exists(rel)

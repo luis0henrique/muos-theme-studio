@@ -27,6 +27,30 @@ BUNDLED_THEME = BUNDLED_DIR / "MustardOS"
 BUNDLED_FONT = BUNDLED_DIR / "font" / "Noto Sans.ttf"
 
 
+ALL_THEME_JSON = "*/theme.json"       # edit target: every theme.json (root and resolution folders)
+
+# precedence of layer kinds, as applied by load_theme_config() (later wins)
+LAYER_ORDER = {k: i for i, k in enumerate((
+    "global", "default", "module", "theme.json", "theme.json (screen)", "alternative", "alternative-json",
+    "alternative-json (screen)", "alt-global", "alt-default", "alt-module", "alt-theme.json",
+    "alt-theme.json (screen)"))}
+
+
+def _target_kind(target: str, alternative: str | None) -> str:
+    """Layer kind a not-yet-existing target file would have."""
+    from .json_document import split_target
+    rel, screen = split_target(target)
+    low = rel.lower()
+    if low.startswith("alternate/"):
+        if low.endswith(".json"):
+            return "alternative-json (screen)" if screen else "alternative-json"
+        return "alternative" if low.count("/") == 1 else "alt-module"
+    if low.endswith(".json"):
+        return "theme.json (screen)" if screen else "theme.json"
+    name = low.rsplit("/", 1)[-1]
+    return {"global.ini": "global", "default.ini": "default"}.get(name, "module")
+
+
 @dataclass
 class Layer:
     """One scheme layer in MustardOS precedence order (later wins)."""
@@ -250,41 +274,58 @@ class ThemeResolver:
             ref = self._scheme_ref("", name)
             if ref:
                 out.append(self._ini_layer(kind, ref))
-        json_layer = self._json_layer("", module, "theme.json")
-        if json_layer:
-            out.append(json_layer)
+        json_ref = self.json_file()
+        if json_ref:
+            out += self._json_layers(json_ref, module, "theme.json")
         if out and self.alternative:
             alt_ini = self.view.find(f"alternate/{self.alternative}.ini")
             if alt_ini:
                 out.append(self._ini_layer("alternative", alt_ini))
             alt_json = self.view.find(f"alternate/{self.alternative}.json")
             if alt_json:
-                layer = self._json_layer_from(alt_json, module, "alternative-json")
-                if layer:
-                    out.append(layer)
+                out += self._json_layers(alt_json, module, "alternative-json")
             base = f"alternate/{self.alternative}"
             if self.view.dir_exists(base):
                 for kind, name in (("alt-global", "global"), ("alt-default", "default"), ("alt-module", module)):
                     ref = self._scheme_ref(base, name)
                     if ref:
                         out.append(self._ini_layer(kind, ref))
+                alt_base_json = self.json_file(base)
+                if alt_base_json:
+                    out += self._json_layers(alt_base_json, module, "alt-theme.json")
         self._layer_cache[module] = out
         return out
 
-    def _json_layer(self, base: str, module: str, filename: str) -> Layer | None:
+    def json_file(self, base: str = "") -> str | None:
+        """The theme.json the device reads: ``<res>/theme.json`` replaces the root one (never both)."""
         prefix = f"{base}/" if base else ""
-        ref = self.view.find(f"{prefix}{self.dim_prefix}{filename}") or self.view.find(f"{prefix}{filename}")
-        return self._json_layer_from(ref, module, "theme.json") if ref else None
+        return self.view.find(f"{prefix}{self.dim_prefix}theme.json") or self.view.find(f"{prefix}theme.json")
 
-    def _json_layer_from(self, ref: str, module: str, kind: str) -> Layer | None:
+    def _json_layers(self, ref: str, module: str, kind: str) -> list[Layer]:
+        """The file's "scheme" values, then its "modules.<screen>.scheme" values as a separate layer."""
         try:
-            root = json.loads(self.view.read(ref).decode("utf-8"))
+            root = json.loads(self.view.read(ref).decode("utf-8-sig"))
         except (ValueError, UnicodeDecodeError):
-            return None
-        layer = Layer(kind, ref, editable=False)
-        from .theme_json import json_scheme_values
-        layer.values = json_scheme_values(root, module, self.schema)
-        return layer
+            return []                       # MustardOS ignores a file that is not valid JSON
+        from .json_document import screen_target
+        from .theme_json import json_scheme_parts
+        editable = not ref.startswith("<")
+        scheme, screen = json_scheme_parts(root, module, self.schema)
+        out = [Layer(kind, ref, editable=editable, values=scheme)]
+        if screen:
+            out.append(Layer(f"{kind} (screen)", screen_target(ref, module), editable=editable, values=screen))
+        return out
+
+    def all_theme_json(self) -> list[str]:
+        """Every theme.json of the theme (root and resolution folders), for "all resolutions" edits."""
+        out = [r for r in self.project.list_files()
+               if r.lower() == "theme.json" or (r.count("/") == 1 and r.lower().endswith("/theme.json")
+                                                and "x" in r.split("/")[0])]
+        return sorted(out) or ["theme.json"]
+
+    def uses_json(self) -> bool:
+        """True when the theme has a theme.json for the resolution in use (like the official MustardOS theme)."""
+        return self.json_file() is not None
 
     # -------------------------------------------------------------- effective
     def effective(self, module: str) -> dict[tuple[str, str], Effective]:
@@ -331,17 +372,33 @@ class ThemeResolver:
         """Choose which file an edit of (section, key) should go into.
 
         policy:
-          source  - the editable file that currently provides the value; if the
-                    value comes from a read-only layer or the default, the
-                    screen file in use (or global.ini) is chosen
-          module  - this screen's file at the active resolution folder
-          default - default.ini at the active resolution folder
-          global  - scheme/global.ini at the root
+          source      - the editable file that currently provides the value; if the value comes
+                        from a read-only layer or the default: the theme.json in use for a theme
+                        that keeps its scheme there, else the screen file in use (or global.ini)
+          module      - this screen's file at the active resolution folder
+          default     - default.ini at the active resolution folder
+          global      - scheme/global.ini at the root
+          json        - the theme.json the device reads for this resolution
+          json-screen - this screen's section in that theme.json (``#modules/<screen>``)
+          json-all    - the root theme.json; see expand_target() for writing every theme.json
+          alt-json    - alternate/<alternative>.json
         """
         eff = self.effective(module).get((section, key))
         dim = self.choice.folder
         if policy == "source" and eff and eff.layer and eff.layer.editable:
             return eff.layer.path
+        json_only = policy == "source" and self.uses_json() and \
+            not any(layer.kind in ("global", "default", "module") for layer in self.layers(module))
+        if policy in ("json", "json-screen") or json_only:
+            from .json_document import screen_target
+            ref = self.json_file()
+            rel = ref if ref and not ref.startswith("<") else "theme.json"
+            return screen_target(rel, module) if policy == "json-screen" else rel
+        if policy == "json-all":
+            return ALL_THEME_JSON
+        if policy == "alt-json" and self.alternative:
+            ref = self.view.find(f"alternate/{self.alternative}.json")
+            return ref if ref and not ref.startswith("<") else f"alternate/{self.alternative}.json"
         if policy == "global":
             return self._scheme_ref("", "global") or "scheme/global.ini"
         name = "default" if policy == "default" else module
@@ -354,6 +411,21 @@ class ThemeResolver:
                 if layer.editable and layer.kind in ("module", "default", "global"):
                     return layer.path
         return f"{dim}/scheme/{name}.ini" if dim else f"scheme/{name}.ini"
+
+    def expand_target(self, target: str) -> list[str]:
+        """Real files for a target: ALL_THEME_JSON stands for every theme.json of the theme."""
+        return self.all_theme_json() if target == ALL_THEME_JSON else [target]
+
+    def shadowing_layers(self, module: str, section: str, key: str, target: str) -> list[Layer]:
+        """Later layers that also set (section, key): a write to target is invisible on the device
+        while one of them defines the key."""
+        layers = self.layers(module)
+        rank = next((i for i, layer in enumerate(layers) if layer.path == target), None)
+        if rank is None:
+            kind = _target_kind(target, self.alternative)
+            rank = max((i for i, layer in enumerate(layers) if LAYER_ORDER.get(layer.kind, 0) <= LAYER_ORDER[kind]),
+                       default=-1)
+        return [layer for layer in layers[rank + 1:] if (section, key) in layer.values]
 
     # ------------------------------------------------------------------ assets
     def _dims(self) -> list[str]:

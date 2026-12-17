@@ -8,7 +8,9 @@ mustard_studio/
     project.py         ThemeProject: working dir + in-memory overlay + shared IniDocuments, save, recovery
     archive.py         safe extract / atomic pack (.muxthm .zip .muxalt .muxzip)
     resolver.py        ThemeResolver: resolution choice, scheme layers + provenance, all asset/font lookups
-    theme_json.py      read-only theme.json scheme layer
+    theme_json.py      reads theme.json scheme values (port of the frontend's key matching)
+    json_document.py   lossless theme.json editing; scheme key <-> JSON path; "<file>#modules/<screen>" targets
+    versions.py        version.txt targets and features that need MustardOS 2612
     assets.py          asset roles, naming conventions, classification, conversion, image ops
     validation.py      ValidationReport + safe automatic fixes
     export.py          export + archive verification

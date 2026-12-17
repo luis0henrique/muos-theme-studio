@@ -1,12 +1,10 @@
-"""Read-only support for the newer ``theme.json`` scheme format.
+"""Reading the newer ``theme.json`` scheme format (writing: :mod:`json_document`).
 
 Port of frontend/common/display/theme_json.c: every object group is flattened
 into ``a_b_c`` names, then each scheme key is looked up either exactly or by
 its lower-case name with the section prefix removed (e.g. ``[background]
 BACKGROUND_GRADIENT_COLOR`` -> ``background.gradient.color``).
 
-The editor reads theme.json so themes that use it preview correctly, but it
-edits only INI files (documented limitation).
 """
 from __future__ import annotations
 
@@ -76,14 +74,22 @@ def _scheme_group_values(scheme: dict, schema: Schema, out: dict) -> None:
                 out[(section, f.key)] = text
 
 
-def json_scheme_values(root: dict, module: str, schema: Schema) -> dict[tuple[str, str], str]:
-    out: dict[tuple[str, str], str] = {}
+def json_scheme_parts(root: dict, module: str, schema: Schema) -> tuple[dict, dict]:
+    """(values from "scheme", values from "modules"."<module>"."scheme"); the second applies later."""
+    scheme_vals: dict[tuple[str, str], str] = {}
+    screen_vals: dict[tuple[str, str], str] = {}
     if not isinstance(root, dict):
-        return out
+        return scheme_vals, screen_vals
     scheme = root.get("scheme")
     if isinstance(scheme, dict):
-        _scheme_group_values(scheme, schema, out)
-    mod = root.get("modules", {}).get(module, {}) if isinstance(root.get("modules"), dict) else {}
+        _scheme_group_values(scheme, schema, scheme_vals)
+    mods = root.get("modules")
+    mod = mods.get(module, {}) if isinstance(mods, dict) else {}
     if isinstance(mod, dict) and isinstance(mod.get("scheme"), dict):
-        _scheme_group_values(mod["scheme"], schema, out)
-    return out
+        _scheme_group_values(mod["scheme"], schema, screen_vals)
+    return scheme_vals, screen_vals
+
+
+def json_scheme_values(root: dict, module: str, schema: Schema) -> dict[tuple[str, str], str]:
+    scheme_vals, screen_vals = json_scheme_parts(root, module, schema)
+    return {**scheme_vals, **screen_vals}

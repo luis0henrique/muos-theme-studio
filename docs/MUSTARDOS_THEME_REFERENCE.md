@@ -143,8 +143,8 @@ first. Sizes come from `[font] FONT_*_SIZE`; `0` means the device default: 20 px
 
 ## 10. Version differences observed
 
-- The current frontend also reads `theme.json`, menu-style and per-module layout JSON. The editor reads
-  `theme.json` (read-only) and lists the others as unsupported.
+- The current frontend also reads `theme.json`, menu-style and per-module layout JSON. The editor reads and
+  edits `theme.json` and alternative `.json` files and lists the others as unsupported.
 - Grid images now fall back to glyphs. The Coffee.Time screenshot (older release) shows no grid icons, but on
   the current frontend its `glyph/muxlaunch/*.png` icons will appear inside the transparent grid cells.
 - The keys `META_CUT`, `COUNTER_ENABLED`, `PANEL_WIDTH` and `OVERLAY_IMAGE` from older themes are ignored by

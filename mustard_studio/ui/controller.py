@@ -18,7 +18,17 @@ from .undo import run_and_record
 @dataclass
 class EditPolicy:
     """Where visual edits are written. See ThemeResolver.edit_target()."""
-    target: str = "source"     # source | module | default | global
+    target: str = "source"     # source | module | default | global | json | json-screen | json-all | alt-json
+
+
+@dataclass
+class ShadowedWrite:
+    """An edit written to a file whose value the device never sees, because a later layer sets the key."""
+    section: str
+    key: str
+    value: str
+    written_to: str
+    hidden_by: str             # the layer that wins (fix: write there instead)
 
 
 class ProjectController(QObject):
@@ -31,6 +41,7 @@ class ProjectController(QObject):
     message = Signal(str)
     resolutionChanged = Signal(str)      # active preview resolution ("640x480")
     busyChanged = Signal(bool)           # an exclusive background task holds the project
+    shadowedWrite = Signal(object)       # list[ShadowedWrite]: an edit is hidden by a later layer
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -219,16 +230,52 @@ class ProjectController(QObject):
     def target_for(self, section: str, key: str, policy: str | None = None) -> str:
         return self.resolver.edit_target(self.module, section, key, policy or self.policy.target)
 
+    def _expand(self, changes):
+        r = self.resolver
+        out = []
+        for target, sec, key, val in changes:
+            for t in (r.expand_target(target) if r else [target]):
+                out.append((t, sec, key, val))
+        return out
+
     def set_values(self, changes: list[tuple[str, str, str, str]], text: str, merge_key: str = "") -> bool:
-        """changes: (file, section, key, value). One undo step."""
+        """changes: (target, section, key, value); a target is an INI file, a JSON file or
+        ``<file>#modules/<screen>`` (see core.json_document). One undo step."""
         if not self.project or not changes:
             return False
-        paths = sorted({c[0] for c in changes})
+        from ..core.json_document import split_target
+        changes = self._expand(changes)
+        shadowed = self.find_shadowed(changes)
+        paths = sorted({split_target(c[0])[0] for c in changes})
 
         def act():
-            for rel, sec, key, val in changes:
-                self.project.ini_set(rel, sec, key, val)
-        return self._record( self.project, text, paths, act, merge_key)
+            for target, sec, key, val in changes:
+                self.project.scheme_set(target, sec, key, val)
+        try:
+            done = self._record(self.project, text, paths, act, merge_key)
+        except ValueError as exc:            # a JSON target that is not valid JSON
+            self.message.emit(f"'{text}' was not applied: {exc}")
+            return False
+        if done and shadowed:
+            self.shadowedWrite.emit(shadowed)
+        return done
+
+    def find_shadowed(self, changes) -> list[ShadowedWrite]:
+        r = self.resolver
+        if r is None:
+            return []
+        out = []
+        for target, sec, key, val in changes:
+            hidden = r.shadowing_layers(self.module, sec, key, target)
+            if hidden:
+                out.append(ShadowedWrite(sec, key, val, target, hidden[-1].path))
+        return out
+
+    def fix_shadowed(self, rows: list[ShadowedWrite]) -> bool:
+        """One-click fix: write the values where the device reads them."""
+        fixable = [w for w in rows if not w.hidden_by.startswith("<")]
+        return self.set_values([(w.hidden_by, w.section, w.key, w.value) for w in fixable],
+                               f"Write {len(fixable)} value(s) where they take effect") if fixable else False
 
     def set_value(self, section: str, key: str, value: str, file: str | None = None, merge: bool = True) -> bool:
         target = file or self.target_for(section, key)
@@ -238,8 +285,9 @@ class ProjectController(QObject):
     def remove_value(self, file: str, section: str, key: str) -> bool:
         if not self.project:
             return False
-        return self._record( self.project, f"Remove {key} from {file}", [file],
-                              lambda: self.project.ini_remove(file, section, key))
+        from ..core.json_document import split_target
+        return self._record(self.project, f"Remove {key} from {split_target(file)[0]}", [split_target(file)[0]],
+                            lambda: self.project.scheme_remove(file, section, key))
 
     # live edits (drag operations): applied immediately, recorded once on release
     def begin_live(self) -> None:
@@ -248,10 +296,12 @@ class ProjectController(QObject):
     def update_live(self, changes: list[tuple[str, str, str, str]]) -> None:
         if not self.project:
             return
-        for rel, sec, key, val in changes:
+        from ..core.json_document import split_target
+        for target, sec, key, val in self._expand(changes):
+            rel = split_target(target)[0]
             if rel not in self._live_before:
                 self._live_before[rel] = self.project.snapshot(rel)
-            self.project.ini_set(rel, sec, key, val)
+            self.project.scheme_set(target, sec, key, val)
 
     def end_live(self, text: str) -> bool:
         from .undo import FileStateCommand
@@ -271,6 +321,8 @@ class ProjectController(QObject):
         for rel, data in before.items():
             if data is None:
                 self.project.restore_state(rel, None)
+            elif rel.lower().endswith(".json"):
+                self.project.write_bytes(rel, data)
             else:
                 self.project.set_ini_text(rel, data.decode("utf-8", errors="surrogateescape"))
 

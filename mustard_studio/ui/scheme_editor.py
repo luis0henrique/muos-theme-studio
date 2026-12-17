@@ -105,9 +105,20 @@ class SchemeEditor(QWidget):
         self.target.addItem("This screen's file", ("policy", "module"))
         self.target.addItem("default.ini (all screens, this resolution)", ("policy", "default"))
         self.target.addItem("global.ini (whole theme)", ("policy", "global"))
+        if r is not None and (r.uses_json() or any(f.lower().endswith("theme.json")
+                                                   for f in self.ctl.project.list_files())):
+            self.target.addItem("theme.json, this screen's section", ("policy", "json-screen"))
+            self.target.addItem("theme.json (all screens, this resolution)", ("policy", "json"))
+            if len(r.all_theme_json()) > 1:
+                self.target.addItem("Every theme.json (all resolutions)", ("policy", "json-all"))
+        if r is not None and r.alternative and r.view.find(f"alternate/{r.alternative}.json"):
+            self.target.addItem(f"Alternative '{r.alternative}' (.json)", ("policy", "alt-json"))
         if r is not None:
             files = [f for f in self.ctl.project.list_files()
-                     if f.lower().endswith(".ini") and ("scheme/" in f.lower() or f.lower().startswith("alternate/"))]
+                     if (f.lower().endswith(".ini") and ("scheme/" in f.lower() or f.lower().startswith("alternate/")))
+                     or f.lower().endswith("theme.json")
+                     or (f.lower().startswith("alternate/") and f.lower().endswith(".json")
+                         and not f.lower().endswith(("_bootlogo.json", "_reboot.json", "_shutdown.json")))]
             for f in files:
                 self.target.addItem(f"File: {f}", ("file", f))
         # restore selection

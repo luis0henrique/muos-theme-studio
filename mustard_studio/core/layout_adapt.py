@@ -232,8 +232,9 @@ def plan_adaptation(project: ThemeProject, source: str, target: str, copied: dic
                                                    "Alternative files apply to every resolution; this layout value "
                                                    "is not adapted. Check it at the new resolution."))
     if project.find_nocase("theme.json") or project.find_nocase(f"{target}/theme.json"):
-        plan.reviews.append(ReviewItem("theme.json", "", "", "", "theme.json values are not adapted (the editor "
-                                                                  "reads theme.json but does not edit it)."))
+        plan.reviews.append(ReviewItem("theme.json", "", "", "", "theme.json values are not adapted yet: check "
+                                                                  "the layout values in theme.json at the new "
+                                                                  "resolution."))
     return plan
 
 

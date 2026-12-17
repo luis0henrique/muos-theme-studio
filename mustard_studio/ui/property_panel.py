@@ -27,6 +27,14 @@ ROLE_IDENT = Qt.UserRole
 ROLE_HEADER = Qt.UserRole + 1
 
 
+def _short_source(path: str) -> str:
+    """File name for the "defined in" column; a theme.json screen section reads "theme.json (screen)"."""
+    if path.startswith("<"):
+        return path
+    rel, _, screen = path.partition("#modules/")
+    return rel.split("/")[-1] + (" (screen)" if screen else "")
+
+
 class PropertyPanel(QTreeWidget):
     openFile = Signal(str, str, str)     # path, section, key
 
@@ -211,7 +219,7 @@ class PropertyPanel(QTreeWidget):
                 tc.set_tone(src, "muted")
                 src.setToolTip("Built-in MustardOS default (not set by the theme)")
             else:
-                src.setText(e.layer.path.split("/")[-1] if not e.layer.path.startswith("<") else e.layer.path)
+                src.setText(_short_source(e.layer.path))
                 tc.set_tone(src, "" if e.layer.editable else "readonly")
                 tip = f"Effective value from {e.layer.label}<br><code>{html.escape(e.layer.path)}</code>"
                 if e.shadowed:
@@ -279,16 +287,29 @@ class PropertyPanel(QTreeWidget):
         if r.alternative and r.view.find(f"alternate/{r.alternative}.ini") and \
                 not r.view.find(f"alternate/{r.alternative}.ini").startswith("<"):
             targets.append((f"Alternative '{r.alternative}'", r.view.find(f"alternate/{r.alternative}.ini")))
+        if r.uses_json():
+            json_targets = [("This screen (theme.json)", r.edit_target(module, sec, key, "json-screen")),
+                            ("All screens (theme.json)", r.edit_target(module, sec, key, "json"))]
+            if len(r.all_theme_json()) > 1:
+                json_targets.append(("All resolutions (every theme.json)",
+                                     r.edit_target(module, sec, key, "json-all")))
+            has_ini = any(layer.kind in ("global", "default", "module") for layer in r.layers(module))
+            # a JSON-only theme (like the official one) gets no offer to start INI files
+            targets = json_targets + (targets if has_ini else [t for t in targets if not t[1].endswith(".ini")])
+        if r.alternative and r.view.find(f"alternate/{r.alternative}.json") and \
+                not r.view.find(f"alternate/{r.alternative}.json").startswith("<"):
+            targets.append((f"Alternative '{r.alternative}' (.json)", r.edit_target(module, sec, key, "alt-json")))
         cur = e.raw if e else ""
         for label, path in targets:
-            act = m.addAction(icon("layers-subtract"), f"Create override in {label}  →  {path}")
+            shown = "every theme.json" if path.startswith("*") else path
+            act = m.addAction(icon("layers-subtract"), f"Create override in {label}  →  {shown}")
             act.triggered.connect(lambda _c=False, p=path: self.ctl.set_value(sec, key, cur, file=p, merge=False))
         m.addSeparator()
         if e and e.layer and e.layer.editable:
             a = m.addAction(icon("arrow-back-up"), f"Reset: remove from {e.layer.path}")
             a.setToolTip("The value is inherited from the previous layer or the built-in default")
             a.triggered.connect(lambda: self.ctl.remove_value(e.layer.path, sec, key))
-            a2 = m.addAction(icon("file-code"), f"Open {e.layer.path} in the INI editor")
+            a2 = m.addAction(icon("file-code"), f"Open {e.layer.path.split('#')[0]} in the text editor")
             a2.triggered.connect(lambda: self.openFile.emit(e.layer.path, sec, key))
         f = r.schema.get(sec, key)
         d = f.default_for(r.width, r.height) if f else None

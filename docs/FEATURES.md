@@ -36,7 +36,12 @@
   / reset / set-default / open-in-file, search, "only set" filter, write-target selection
 - ✅ Raw editor: highlighting, line numbers, find/replace, section jump, live validation, error markers,
   undoable live sync
-- 🟡 `theme.json` is read and rendered but not edited (INI edits still layer correctly above it)
+- ✅ `theme.json` (root and per resolution), its per-screen sections and `alternate/<name>.json` are
+  edited in place: only the changed values are rewritten, new keys follow the official theme's layout
+- ✅ An edit the device would not see (the key is also set in a later layer, such as theme.json applying
+  after the INI files) is reported, with a one-click "change it where it takes effect"
+- ✅ Target MustardOS version (version.txt) in Theme Metadata; validation warns about 2612-only features
+- ❌ INI ↔ theme.json conversion (planned)
 
 ## Assets
 - ✅ Asset library with thumbnails, categories, resolution filter, metadata (real format detection)

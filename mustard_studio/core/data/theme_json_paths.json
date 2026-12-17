@@ -1,0 +1,1626 @@
+{
+ "background/BACKGROUND": [
+  "background"
+ ],
+ "background/BACKGROUND_ALPHA": [
+  "alpha"
+ ],
+ "background/BACKGROUND_GRADIENT_COLOR": [
+  "gradient",
+  "color"
+ ],
+ "background/BACKGROUND_GRADIENT_START": [
+  "gradient",
+  "start"
+ ],
+ "background/BACKGROUND_GRADIENT_STOP": [
+  "gradient",
+  "stop"
+ ],
+ "background/BACKGROUND_GRADIENT_DIRECTION": [
+  "gradient",
+  "direction"
+ ],
+ "background/BACKGROUND_GRADIENT_DITHER": [
+  "gradient",
+  "dither"
+ ],
+ "background/BACKGROUND_GRADIENT_BLUR": [
+  "gradient",
+  "blur"
+ ],
+ "animation/ANIMATION_DELAY": [
+  "delay"
+ ],
+ "animation/ANIMATION_REPEAT": [
+  "repeat"
+ ],
+ "animation/ANIMATION_FOREGROUND": [
+  "foreground"
+ ],
+ "animation/ANIMATION_POSITION": [
+  "position"
+ ],
+ "animation/ANIMATION_ALPHA": [
+  "alpha"
+ ],
+ "font/FONT_LIST_SIZE": [
+  "list",
+  "size"
+ ],
+ "font/FONT_HEADER_SIZE": [
+  "header",
+  "size"
+ ],
+ "font/FONT_FOOTER_SIZE": [
+  "footer",
+  "size"
+ ],
+ "font/FONT_PANEL_SIZE": [
+  "panel_size"
+ ],
+ "font/FONT_HEADER_PAD_TOP": [
+  "header",
+  "pad",
+  "top"
+ ],
+ "font/FONT_HEADER_PAD_BOTTOM": [
+  "header",
+  "pad",
+  "bottom"
+ ],
+ "font/FONT_HEADER_ICON_PAD_TOP": [
+  "header",
+  "icon",
+  "pad",
+  "top"
+ ],
+ "font/FONT_HEADER_ICON_PAD_BOTTOM": [
+  "header",
+  "icon",
+  "pad",
+  "bottom"
+ ],
+ "font/FONT_FOOTER_PAD_TOP": [
+  "footer",
+  "pad",
+  "top"
+ ],
+ "font/FONT_FOOTER_PAD_BOTTOM": [
+  "footer",
+  "pad",
+  "bottom"
+ ],
+ "font/FONT_FOOTER_ICON_PAD_TOP": [
+  "footer",
+  "icon",
+  "pad",
+  "top"
+ ],
+ "font/FONT_FOOTER_ICON_PAD_BOTTOM": [
+  "footer",
+  "icon",
+  "pad",
+  "bottom"
+ ],
+ "font/FONT_MESSAGE_PAD_TOP": [
+  "message",
+  "pad",
+  "top"
+ ],
+ "font/FONT_MESSAGE_PAD_BOTTOM": [
+  "message",
+  "pad",
+  "bottom"
+ ],
+ "font/FONT_MESSAGE_ICON_PAD_TOP": [
+  "message",
+  "icon",
+  "pad",
+  "top"
+ ],
+ "font/FONT_MESSAGE_ICON_PAD_BOTTOM": [
+  "message",
+  "icon",
+  "pad",
+  "bottom"
+ ],
+ "font/FONT_LIST_PAD_TOP": [
+  "list",
+  "pad",
+  "top"
+ ],
+ "font/FONT_LIST_PAD_BOTTOM": [
+  "list",
+  "pad",
+  "bottom"
+ ],
+ "font/FONT_LIST_PAD_LEFT": [
+  "list",
+  "pad",
+  "left"
+ ],
+ "font/FONT_LIST_PAD_RIGHT": [
+  "list",
+  "pad",
+  "right"
+ ],
+ "font/FONT_LIST_ICON_PAD_TOP": [
+  "list",
+  "icon",
+  "pad",
+  "top"
+ ],
+ "font/FONT_LIST_ICON_PAD_BOTTOM": [
+  "list",
+  "icon",
+  "pad",
+  "bottom"
+ ],
+ "status/ALIGN": [
+  "align"
+ ],
+ "status/PADDING_LEFT": [
+  "padding",
+  "left"
+ ],
+ "status/PADDING_RIGHT": [
+  "padding",
+  "right"
+ ],
+ "battery/BATTERY_NORMAL": [
+  "normal"
+ ],
+ "battery/BATTERY_ACTIVE": [
+  "active"
+ ],
+ "battery/BATTERY_LOW": [
+  "low"
+ ],
+ "battery/BATTERY_NORMAL_ALPHA": [
+  "normal_alpha"
+ ],
+ "battery/BATTERY_ACTIVE_ALPHA": [
+  "active_alpha"
+ ],
+ "battery/BATTERY_LOW_ALPHA": [
+  "low_alpha"
+ ],
+ "network/NETWORK_NORMAL": [
+  "normal"
+ ],
+ "network/NETWORK_ACTIVE": [
+  "active"
+ ],
+ "network/NETWORK_NORMAL_ALPHA": [
+  "normal_alpha"
+ ],
+ "network/NETWORK_ACTIVE_ALPHA": [
+  "active_alpha"
+ ],
+ "bluetooth/BLUETOOTH_NORMAL": [
+  "normal"
+ ],
+ "bluetooth/BLUETOOTH_ACTIVE": [
+  "active"
+ ],
+ "bluetooth/BLUETOOTH_NORMAL_ALPHA": [
+  "normal_alpha"
+ ],
+ "bluetooth/BLUETOOTH_ACTIVE_ALPHA": [
+  "active_alpha"
+ ],
+ "date/DATETIME_TEXT": [
+  "text"
+ ],
+ "date/DATETIME_ALPHA": [
+  "alpha"
+ ],
+ "date/DATETIME_ALIGN": [
+  "align"
+ ],
+ "date/PADDING_LEFT": [
+  "padding",
+  "left"
+ ],
+ "date/PADDING_RIGHT": [
+  "padding",
+  "right"
+ ],
+ "footer/FOOTER_HEIGHT": [
+  "height"
+ ],
+ "footer/FOOTER_BACKGROUND": [
+  "background"
+ ],
+ "footer/FOOTER_BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "footer/FOOTER_TEXT": [
+  "text"
+ ],
+ "footer/FOOTER_TEXT_ALPHA": [
+  "text_alpha"
+ ],
+ "header/HEADER_HEIGHT": [
+  "height"
+ ],
+ "header/HEADER_BACKGROUND": [
+  "background"
+ ],
+ "header/HEADER_BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "header/HEADER_TEXT": [
+  "text"
+ ],
+ "header/HEADER_TEXT_ALPHA": [
+  "text_alpha"
+ ],
+ "header/HEADER_TEXT_ALIGN": [
+  "text_align"
+ ],
+ "header/PADDING_LEFT": [
+  "padding",
+  "left"
+ ],
+ "header/PADDING_RIGHT": [
+  "padding",
+  "right"
+ ],
+ "help/HELP_BACKGROUND": [
+  "background"
+ ],
+ "help/HELP_BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "help/HELP_BORDER": [
+  "border"
+ ],
+ "help/HELP_BORDER_ALPHA": [
+  "border_alpha"
+ ],
+ "help/HELP_CONTENT": [
+  "content"
+ ],
+ "help/HELP_TITLE": [
+  "title"
+ ],
+ "help/HELP_RADIUS": [
+  "radius"
+ ],
+ "dialogue/DIALOGUE_BACKGROUND": [
+  "background"
+ ],
+ "dialogue/DIALOGUE_BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "dialogue/DIALOGUE_BORDER": [
+  "border"
+ ],
+ "dialogue/DIALOGUE_BORDER_ALPHA": [
+  "border_alpha"
+ ],
+ "dialogue/DIALOGUE_TITLE": [
+  "title"
+ ],
+ "dialogue/DIALOGUE_CONTENT": [
+  "content"
+ ],
+ "dialogue/DIALOGUE_OPTION": [
+  "option"
+ ],
+ "dialogue/DIALOGUE_DIM_ALPHA": [
+  "dim_alpha"
+ ],
+ "dialogue/DIALOGUE_SELECTION": [
+  "selection"
+ ],
+ "dialogue/DIALOGUE_SELECTION_ALPHA": [
+  "selection_alpha"
+ ],
+ "dialogue/DIALOGUE_RADIUS_MAIN": [
+  "radius",
+  "main"
+ ],
+ "dialogue/DIALOGUE_RADIUS_SELECTED": [
+  "radius",
+  "selected"
+ ],
+ "dialogue/DIALOGUE_SHADOW_COLOUR": [
+  "shadow",
+  "colour"
+ ],
+ "dialogue/DIALOGUE_SHADOW_ALPHA": [
+  "shadow",
+  "alpha"
+ ],
+ "dialogue/DIALOGUE_SHADOW_X_OFFSET": [
+  "shadow",
+  "x",
+  "offset"
+ ],
+ "dialogue/DIALOGUE_SHADOW_Y_OFFSET": [
+  "shadow",
+  "y",
+  "offset"
+ ],
+ "dialogue/DIALOGUE_SHADOW_COLOUR_FOCUS": [
+  "shadow",
+  "colour_focus"
+ ],
+ "dialogue/DIALOGUE_SHADOW_ALPHA_FOCUS": [
+  "shadow",
+  "alpha_focus"
+ ],
+ "dialogue/DIALOGUE_SHADOW_X_OFFSET_FOCUS": [
+  "shadow",
+  "x",
+  "offset_focus"
+ ],
+ "dialogue/DIALOGUE_SHADOW_Y_OFFSET_FOCUS": [
+  "shadow",
+  "y",
+  "offset_focus"
+ ],
+ "navigation/ALIGNMENT": [
+  "alignment"
+ ],
+ "navigation/SPACING": [
+  "spacing"
+ ],
+ "navigation/NAV_LR_GLYPH": [
+  "lr",
+  "glyph"
+ ],
+ "navigation/NAV_LR_GLYPH_ALPHA": [
+  "lr",
+  "glyph_alpha"
+ ],
+ "navigation/NAV_LR_GLYPH_RECOLOUR_ALPHA": [
+  "lr",
+  "glyph_recolour_alpha"
+ ],
+ "navigation/NAV_LR_TEXT": [
+  "lr",
+  "text"
+ ],
+ "navigation/NAV_LR_TEXT_ALPHA": [
+  "lr",
+  "text_alpha"
+ ],
+ "navigation/NAV_UD_GLYPH": [
+  "ud",
+  "glyph"
+ ],
+ "navigation/NAV_UD_GLYPH_ALPHA": [
+  "ud",
+  "glyph_alpha"
+ ],
+ "navigation/NAV_UD_GLYPH_RECOLOUR_ALPHA": [
+  "ud",
+  "glyph_recolour_alpha"
+ ],
+ "navigation/NAV_UD_TEXT": [
+  "ud",
+  "text"
+ ],
+ "navigation/NAV_UD_TEXT_ALPHA": [
+  "ud",
+  "text_alpha"
+ ],
+ "navigation/NAV_A_GLYPH": [
+  "a",
+  "glyph"
+ ],
+ "navigation/NAV_A_GLYPH_ALPHA": [
+  "a",
+  "glyph_alpha"
+ ],
+ "navigation/NAV_A_GLYPH_RECOLOUR_ALPHA": [
+  "a",
+  "glyph_recolour_alpha"
+ ],
+ "navigation/NAV_A_TEXT": [
+  "a",
+  "text"
+ ],
+ "navigation/NAV_A_TEXT_ALPHA": [
+  "a",
+  "text_alpha"
+ ],
+ "navigation/NAV_B_GLYPH": [
+  "b",
+  "glyph"
+ ],
+ "navigation/NAV_B_GLYPH_ALPHA": [
+  "b",
+  "glyph_alpha"
+ ],
+ "navigation/NAV_B_GLYPH_RECOLOUR_ALPHA": [
+  "b",
+  "glyph_recolour_alpha"
+ ],
+ "navigation/NAV_B_TEXT": [
+  "b",
+  "text"
+ ],
+ "navigation/NAV_B_TEXT_ALPHA": [
+  "b",
+  "text_alpha"
+ ],
+ "navigation/NAV_C_GLYPH": [
+  "c",
+  "glyph"
+ ],
+ "navigation/NAV_C_GLYPH_ALPHA": [
+  "c",
+  "glyph_alpha"
+ ],
+ "navigation/NAV_C_GLYPH_RECOLOUR_ALPHA": [
+  "c",
+  "glyph_recolour_alpha"
+ ],
+ "navigation/NAV_C_TEXT": [
+  "c",
+  "text"
+ ],
+ "navigation/NAV_C_TEXT_ALPHA": [
+  "c",
+  "text_alpha"
+ ],
+ "navigation/NAV_X_GLYPH": [
+  "x",
+  "glyph"
+ ],
+ "navigation/NAV_X_GLYPH_ALPHA": [
+  "x",
+  "glyph_alpha"
+ ],
+ "navigation/NAV_X_GLYPH_RECOLOUR_ALPHA": [
+  "x",
+  "glyph_recolour_alpha"
+ ],
+ "navigation/NAV_X_TEXT": [
+  "x",
+  "text"
+ ],
+ "navigation/NAV_X_TEXT_ALPHA": [
+  "x",
+  "text_alpha"
+ ],
+ "navigation/NAV_Y_GLYPH": [
+  "y",
+  "glyph"
+ ],
+ "navigation/NAV_Y_GLYPH_ALPHA": [
+  "y",
+  "glyph_alpha"
+ ],
+ "navigation/NAV_Y_GLYPH_RECOLOUR_ALPHA": [
+  "y",
+  "glyph_recolour_alpha"
+ ],
+ "navigation/NAV_Y_TEXT": [
+  "y",
+  "text"
+ ],
+ "navigation/NAV_Y_TEXT_ALPHA": [
+  "y",
+  "text_alpha"
+ ],
+ "navigation/NAV_Z_GLYPH": [
+  "z",
+  "glyph"
+ ],
+ "navigation/NAV_Z_GLYPH_ALPHA": [
+  "z",
+  "glyph_alpha"
+ ],
+ "navigation/NAV_Z_GLYPH_RECOLOUR_ALPHA": [
+  "z",
+  "glyph_recolour_alpha"
+ ],
+ "navigation/NAV_Z_TEXT": [
+  "z",
+  "text"
+ ],
+ "navigation/NAV_Z_TEXT_ALPHA": [
+  "z",
+  "text_alpha"
+ ],
+ "navigation/NAV_MENU_GLYPH": [
+  "menu",
+  "glyph"
+ ],
+ "navigation/NAV_MENU_GLYPH_ALPHA": [
+  "menu",
+  "glyph_alpha"
+ ],
+ "navigation/NAV_MENU_GLYPH_RECOLOUR_ALPHA": [
+  "menu",
+  "glyph_recolour_alpha"
+ ],
+ "navigation/NAV_MENU_TEXT": [
+  "menu",
+  "text"
+ ],
+ "navigation/NAV_MENU_TEXT_ALPHA": [
+  "menu",
+  "text_alpha"
+ ],
+ "grid/NAVIGATION_TYPE": [
+  "navigation_type"
+ ],
+ "grid/BACKGROUND": [
+  "background"
+ ],
+ "grid/BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "grid/ALIGNMENT_X_OFFSET": [
+  "alignment_x_offset"
+ ],
+ "grid/ALIGNMENT_Y_OFFSET": [
+  "alignment_y_offset"
+ ],
+ "grid/LOCATION_X": [
+  "location",
+  "x"
+ ],
+ "grid/LOCATION_Y": [
+  "location",
+  "y"
+ ],
+ "grid/COLUMN_COUNT": [
+  "column",
+  "count"
+ ],
+ "grid/COLUMN_PADDING": [
+  "column",
+  "padding"
+ ],
+ "grid/ROW_COUNT": [
+  "row",
+  "count"
+ ],
+ "grid/ROW_PADDING": [
+  "row",
+  "padding"
+ ],
+ "grid/CURRENT_ITEM_LABEL_ALIGNMENT": [
+  "current",
+  "item",
+  "label",
+  "alignment"
+ ],
+ "grid/CURRENT_ITEM_LABEL_WIDTH": [
+  "current",
+  "item",
+  "label",
+  "width"
+ ],
+ "grid/CURRENT_ITEM_LABEL_HEIGHT": [
+  "current",
+  "item",
+  "label",
+  "height"
+ ],
+ "grid/CURRENT_ITEM_LABEL_OFFSET_X": [
+  "current",
+  "item",
+  "label",
+  "offset",
+  "x"
+ ],
+ "grid/CURRENT_ITEM_LABEL_OFFSET_Y": [
+  "current",
+  "item",
+  "label",
+  "offset",
+  "y"
+ ],
+ "grid/CURRENT_ITEM_LABEL_RADIUS": [
+  "current",
+  "item",
+  "label",
+  "radius"
+ ],
+ "grid/CURRENT_ITEM_LABEL_BORDER_WIDTH": [
+  "current",
+  "item",
+  "label",
+  "border_width"
+ ],
+ "grid/CURRENT_ITEM_LABEL_BORDER": [
+  "current",
+  "item",
+  "label",
+  "border"
+ ],
+ "grid/CURRENT_ITEM_LABEL_BORDER_ALPHA": [
+  "current",
+  "item",
+  "label",
+  "border_alpha"
+ ],
+ "grid/CURRENT_ITEM_LABEL_BACKGROUND": [
+  "current",
+  "item",
+  "label",
+  "background"
+ ],
+ "grid/CURRENT_ITEM_LABEL_BACKGROUND_ALPHA": [
+  "current",
+  "item",
+  "label",
+  "background_alpha"
+ ],
+ "grid/CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_COLOR": [
+  "current",
+  "item",
+  "label",
+  "background_gradient_color"
+ ],
+ "grid/CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_START": [
+  "current",
+  "item",
+  "label",
+  "background_gradient_start"
+ ],
+ "grid/CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_STOP": [
+  "current",
+  "item",
+  "label",
+  "background_gradient_stop"
+ ],
+ "grid/CURRENT_ITEM_LABEL_BACKGROUND_GRADIENT_DIRECTION": [
+  "current",
+  "item",
+  "label",
+  "background_gradient_direction"
+ ],
+ "grid/CURRENT_ITEM_LABEL_SHADOW": [
+  "current",
+  "item",
+  "label",
+  "shadow"
+ ],
+ "grid/CURRENT_ITEM_LABEL_SHADOW_WIDTH": [
+  "current",
+  "item",
+  "label",
+  "shadow_width"
+ ],
+ "grid/CURRENT_ITEM_LABEL_SHADOW_X_OFFSET": [
+  "current",
+  "item",
+  "label",
+  "shadow_x_offset"
+ ],
+ "grid/CURRENT_ITEM_LABEL_SHADOW_Y_OFFSET": [
+  "current",
+  "item",
+  "label",
+  "shadow_y_offset"
+ ],
+ "grid/CURRENT_ITEM_LABEL_LABEL_LONG_MODE": [
+  "current",
+  "item",
+  "label",
+  "label_long_mode"
+ ],
+ "grid/CURRENT_ITEM_LABEL_TEXT": [
+  "current",
+  "item",
+  "label",
+  "text"
+ ],
+ "grid/CURRENT_ITEM_LABEL_TEXT_ALPHA": [
+  "current",
+  "item",
+  "label",
+  "text_alpha"
+ ],
+ "grid/CURRENT_ITEM_LABEL_TEXT_ALIGNMENT": [
+  "current",
+  "item",
+  "label",
+  "text_alignment"
+ ],
+ "grid/CURRENT_ITEM_LABEL_TEXT_LINE_SPACING": [
+  "current",
+  "item",
+  "label",
+  "text_line_spacing"
+ ],
+ "grid/CURRENT_ITEM_LABEL_TEXT_PADDING_BOTTOM": [
+  "current",
+  "item",
+  "label",
+  "text_padding_bottom"
+ ],
+ "grid/CURRENT_ITEM_LABEL_TEXT_PADDING_LEFT": [
+  "current",
+  "item",
+  "label",
+  "text_padding_left"
+ ],
+ "grid/CURRENT_ITEM_LABEL_TEXT_PADDING_RIGHT": [
+  "current",
+  "item",
+  "label",
+  "text_padding_right"
+ ],
+ "grid/CURRENT_ITEM_LABEL_TEXT_PADDING_TOP": [
+  "current",
+  "item",
+  "label",
+  "text_padding_top"
+ ],
+ "grid/ROW_HEIGHT": [
+  "row",
+  "height"
+ ],
+ "grid/COLUMN_WIDTH": [
+  "column",
+  "width"
+ ],
+ "grid/CELL_COLUMN_ALIGN": [
+  "cell",
+  "column_align"
+ ],
+ "grid/CELL_ROW_ALIGN": [
+  "cell",
+  "row_align"
+ ],
+ "grid/CELL_WIDTH": [
+  "cell",
+  "width"
+ ],
+ "grid/CELL_HEIGHT": [
+  "cell",
+  "height"
+ ],
+ "grid/CELL_RADIUS": [
+  "cell",
+  "radius"
+ ],
+ "grid/CELL_BORDER_WIDTH": [
+  "cell",
+  "border_width"
+ ],
+ "grid/CELL_IMAGE_PADDING_TOP": [
+  "cell",
+  "image_padding_top"
+ ],
+ "grid/CELL_TEXT_PADDING_BOTTOM": [
+  "cell",
+  "text",
+  "padding",
+  "bottom"
+ ],
+ "grid/CELL_TEXT_PADDING_SIDE": [
+  "cell",
+  "text",
+  "padding",
+  "side"
+ ],
+ "grid/CELL_TEXT_LINE_SPACING": [
+  "cell",
+  "text",
+  "line_spacing"
+ ],
+ "grid/CELL_SHADOW": [
+  "cell",
+  "shadow"
+ ],
+ "grid/CELL_SHADOW_WIDTH": [
+  "cell",
+  "shadow_width"
+ ],
+ "grid/CELL_SHADOW_X_OFFSET": [
+  "cell",
+  "shadow_x_offset"
+ ],
+ "grid/CELL_SHADOW_Y_OFFSET": [
+  "cell",
+  "shadow_y_offset"
+ ],
+ "grid/CELL_DEFAULT_BACKGROUND": [
+  "cell",
+  "default",
+  "background"
+ ],
+ "grid/CELL_DEFAULT_BACKGROUND_ALPHA": [
+  "cell",
+  "default",
+  "background_alpha"
+ ],
+ "grid/CELL_DEFAULT_BACKGROUND_GRADIENT_COLOR": [
+  "cell",
+  "default",
+  "background_gradient_color"
+ ],
+ "grid/CELL_DEFAULT_BACKGROUND_GRADIENT_START": [
+  "cell",
+  "default",
+  "background_gradient_start"
+ ],
+ "grid/CELL_DEFAULT_BACKGROUND_GRADIENT_STOP": [
+  "cell",
+  "default",
+  "background_gradient_stop"
+ ],
+ "grid/CELL_DEFAULT_BACKGROUND_GRADIENT_DIRECTION": [
+  "cell",
+  "default",
+  "background_gradient_direction"
+ ],
+ "grid/CELL_DEFAULT_BORDER": [
+  "cell",
+  "default",
+  "border"
+ ],
+ "grid/CELL_DEFAULT_BORDER_ALPHA": [
+  "cell",
+  "default",
+  "border_alpha"
+ ],
+ "grid/CELL_DEFAULT_IMAGE_ALPHA": [
+  "cell",
+  "default",
+  "image",
+  "alpha"
+ ],
+ "grid/CELL_DEFAULT_IMAGE_RECOLOUR": [
+  "cell",
+  "default",
+  "image",
+  "recolour"
+ ],
+ "grid/CELL_DEFAULT_IMAGE_RECOLOUR_ALPHA": [
+  "cell",
+  "default",
+  "image",
+  "recolour_alpha"
+ ],
+ "grid/CELL_DEFAULT_TEXT": [
+  "cell",
+  "default",
+  "text"
+ ],
+ "grid/CELL_DEFAULT_TEXT_ALPHA": [
+  "cell",
+  "default",
+  "text_alpha"
+ ],
+ "grid/CELL_FOCUS_BACKGROUND": [
+  "cell",
+  "focus",
+  "background"
+ ],
+ "grid/CELL_FOCUS_BACKGROUND_ALPHA": [
+  "cell",
+  "focus",
+  "background_alpha"
+ ],
+ "grid/CELL_FOCUS_BACKGROUND_GRADIENT_COLOR": [
+  "cell",
+  "focus",
+  "background_gradient_color"
+ ],
+ "grid/CELL_FOCUS_BACKGROUND_GRADIENT_START": [
+  "cell",
+  "focus",
+  "background_gradient_start"
+ ],
+ "grid/CELL_FOCUS_BACKGROUND_GRADIENT_STOP": [
+  "cell",
+  "focus",
+  "background_gradient_stop"
+ ],
+ "grid/CELL_FOCUS_BACKGROUND_GRADIENT_DIRECTION": [
+  "cell",
+  "focus",
+  "background_gradient_direction"
+ ],
+ "grid/CELL_FOCUS_BORDER": [
+  "cell",
+  "focus",
+  "border"
+ ],
+ "grid/CELL_FOCUS_BORDER_ALPHA": [
+  "cell",
+  "focus",
+  "border_alpha"
+ ],
+ "grid/CELL_FOCUS_IMAGE_ALPHA": [
+  "cell",
+  "focus",
+  "image",
+  "alpha"
+ ],
+ "grid/CELL_FOCUS_IMAGE_RECOLOUR": [
+  "cell",
+  "focus",
+  "image",
+  "recolour"
+ ],
+ "grid/CELL_FOCUS_IMAGE_RECOLOUR_ALPHA": [
+  "cell",
+  "focus",
+  "image",
+  "recolour_alpha"
+ ],
+ "grid/CELL_FOCUS_TEXT": [
+  "cell",
+  "focus",
+  "text"
+ ],
+ "grid/CELL_FOCUS_TEXT_ALPHA": [
+  "cell",
+  "focus",
+  "text_alpha"
+ ],
+ "list/LIST_DEFAULT_RADIUS": [
+  "default",
+  "radius"
+ ],
+ "list/LIST_DEFAULT_BACKGROUND": [
+  "default",
+  "background"
+ ],
+ "list/LIST_DEFAULT_BACKGROUND_ALPHA": [
+  "default",
+  "background_alpha"
+ ],
+ "list/LIST_DEFAULT_GRADIENT_START": [
+  "default",
+  "gradient",
+  "start"
+ ],
+ "list/LIST_DEFAULT_GRADIENT_STOP": [
+  "default",
+  "gradient",
+  "stop"
+ ],
+ "list/LIST_DEFAULT_GRADIENT_DIRECTION": [
+  "default",
+  "gradient",
+  "direction"
+ ],
+ "list/LIST_DEFAULT_BORDER_WIDTH": [
+  "default",
+  "border",
+  "width"
+ ],
+ "list/LIST_DEFAULT_BORDER_SIDE": [
+  "default",
+  "border",
+  "side"
+ ],
+ "list/LIST_DEFAULT_INDICATOR": [
+  "default",
+  "indicator"
+ ],
+ "list/LIST_DEFAULT_INDICATOR_ALPHA": [
+  "default",
+  "indicator_alpha"
+ ],
+ "list/LIST_DEFAULT_TEXT": [
+  "default",
+  "text"
+ ],
+ "list/LIST_DEFAULT_TEXT_ALPHA": [
+  "default",
+  "text_alpha"
+ ],
+ "list/LIST_DEFAULT_GLYPH_PAD_LEFT": [
+  "default",
+  "glyph",
+  "pad",
+  "left"
+ ],
+ "list/LIST_DEFAULT_GLYPH_PAD_RIGHT": [
+  "default",
+  "glyph",
+  "pad",
+  "right"
+ ],
+ "list/LIST_DEFAULT_GLYPH_ALPHA": [
+  "default",
+  "glyph",
+  "alpha"
+ ],
+ "list/LIST_DEFAULT_GLYPH_RECOLOUR": [
+  "default",
+  "glyph",
+  "recolour"
+ ],
+ "list/LIST_DEFAULT_GLYPH_RECOLOUR_ALPHA": [
+  "default",
+  "glyph",
+  "recolour_alpha"
+ ],
+ "list/LIST_DEFAULT_LABEL_LONG_MODE": [
+  "default",
+  "label_long_mode"
+ ],
+ "list/LIST_DEFAULT_SHADOW_COLOUR": [
+  "default",
+  "shadow",
+  "colour"
+ ],
+ "list/LIST_DEFAULT_SHADOW_ALPHA": [
+  "default",
+  "shadow",
+  "alpha"
+ ],
+ "list/LIST_DEFAULT_SHADOW_X_OFFSET": [
+  "default",
+  "shadow",
+  "x_offset"
+ ],
+ "list/LIST_DEFAULT_SHADOW_Y_OFFSET": [
+  "default",
+  "shadow",
+  "y_offset"
+ ],
+ "list/LIST_DISABLED_TEXT": [
+  "disabled",
+  "text"
+ ],
+ "list/LIST_DISABLED_TEXT_ALPHA": [
+  "disabled",
+  "text_alpha"
+ ],
+ "list/LIST_FOCUS_BACKGROUND": [
+  "focus",
+  "background"
+ ],
+ "list/LIST_FOCUS_BACKGROUND_ALPHA": [
+  "focus",
+  "background_alpha"
+ ],
+ "list/LIST_FOCUS_GRADIENT_START": [
+  "focus",
+  "gradient",
+  "start"
+ ],
+ "list/LIST_FOCUS_GRADIENT_STOP": [
+  "focus",
+  "gradient",
+  "stop"
+ ],
+ "list/LIST_FOCUS_GRADIENT_DIRECTION": [
+  "focus",
+  "gradient",
+  "direction"
+ ],
+ "list/LIST_FOCUS_BORDER_WIDTH": [
+  "focus",
+  "border",
+  "width"
+ ],
+ "list/LIST_FOCUS_BORDER_SIDE": [
+  "focus",
+  "border",
+  "side"
+ ],
+ "list/LIST_FOCUS_INDICATOR": [
+  "focus",
+  "indicator"
+ ],
+ "list/LIST_FOCUS_INDICATOR_ALPHA": [
+  "focus",
+  "indicator_alpha"
+ ],
+ "list/LIST_FOCUS_TEXT": [
+  "focus",
+  "text"
+ ],
+ "list/LIST_FOCUS_TEXT_ALPHA": [
+  "focus",
+  "text_alpha"
+ ],
+ "list/LIST_FOCUS_GLYPH_ALPHA": [
+  "focus",
+  "glyph",
+  "alpha"
+ ],
+ "list/LIST_FOCUS_GLYPH_RECOLOUR": [
+  "focus",
+  "glyph",
+  "recolour"
+ ],
+ "list/LIST_FOCUS_GLYPH_RECOLOUR_ALPHA": [
+  "focus",
+  "glyph",
+  "recolour_alpha"
+ ],
+ "list/LIST_FOCUS_SHADOW_COLOUR": [
+  "focus",
+  "shadow",
+  "colour"
+ ],
+ "list/LIST_FOCUS_SHADOW_ALPHA": [
+  "focus",
+  "shadow",
+  "alpha"
+ ],
+ "list/LIST_FOCUS_SHADOW_X_OFFSET": [
+  "focus",
+  "shadow",
+  "x_offset"
+ ],
+ "list/LIST_FOCUS_SHADOW_Y_OFFSET": [
+  "focus",
+  "shadow",
+  "y_offset"
+ ],
+ "image_list/IMAGE_LIST_ALPHA": [
+  "alpha"
+ ],
+ "image_list/IMAGE_LIST_RADIUS": [
+  "radius"
+ ],
+ "image_list/IMAGE_LIST_RECOLOUR": [
+  "recolour"
+ ],
+ "image_list/IMAGE_LIST_RECOLOUR_ALPHA": [
+  "recolour_alpha"
+ ],
+ "image_list/IMAGE_LIST_PAD_TOP": [
+  "pad",
+  "top"
+ ],
+ "image_list/IMAGE_LIST_PAD_BOTTOM": [
+  "pad",
+  "bottom"
+ ],
+ "image_list/IMAGE_LIST_PAD_LEFT": [
+  "pad",
+  "left"
+ ],
+ "image_list/IMAGE_LIST_PAD_RIGHT": [
+  "pad",
+  "right"
+ ],
+ "image_list/IMAGE_PREVIEW_ALPHA": [
+  "image",
+  "preview",
+  "alpha"
+ ],
+ "image_list/IMAGE_PREVIEW_RADIUS": [
+  "image",
+  "preview",
+  "radius"
+ ],
+ "image_list/IMAGE_PREVIEW_RECOLOUR": [
+  "image",
+  "preview",
+  "recolour"
+ ],
+ "image_list/IMAGE_PREVIEW_RECOLOUR_ALPHA": [
+  "image",
+  "preview",
+  "recolour_alpha"
+ ],
+ "charging/CHARGER_BACKGROUND": [
+  "background"
+ ],
+ "charging/CHARGER_BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "charging/CHARGER_TEXT": [
+  "text"
+ ],
+ "charging/CHARGER_TEXT_ALPHA": [
+  "text_alpha"
+ ],
+ "charging/CHARGER_Y_POS": [
+  "y_pos"
+ ],
+ "verbose/VERBOSE_BOOT_BACKGROUND": [
+  "boot",
+  "background"
+ ],
+ "verbose/VERBOSE_BOOT_BACKGROUND_ALPHA": [
+  "boot",
+  "background_alpha"
+ ],
+ "verbose/VERBOSE_BOOT_TEXT": [
+  "boot",
+  "text"
+ ],
+ "verbose/VERBOSE_BOOT_TEXT_ALPHA": [
+  "boot",
+  "text_alpha"
+ ],
+ "verbose/VERBOSE_BOOT_Y_POS": [
+  "boot",
+  "y_pos"
+ ],
+ "keyboard/OSK_BACKGROUND": [
+  "background"
+ ],
+ "keyboard/OSK_BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "keyboard/OSK_BORDER": [
+  "border"
+ ],
+ "keyboard/OSK_BORDER_ALPHA": [
+  "border_alpha"
+ ],
+ "keyboard/OSK_RADIUS": [
+  "radius"
+ ],
+ "keyboard/OSK_TEXT": [
+  "text"
+ ],
+ "keyboard/OSK_TEXT_ALPHA": [
+  "text_alpha"
+ ],
+ "keyboard/OSK_TEXT_FOCUS": [
+  "text_focus"
+ ],
+ "keyboard/OSK_TEXT_FOCUS_ALPHA": [
+  "text_focus_alpha"
+ ],
+ "keyboard/OSK_ITEM_BACKGROUND": [
+  "item",
+  "background"
+ ],
+ "keyboard/OSK_ITEM_BACKGROUND_ALPHA": [
+  "item",
+  "background_alpha"
+ ],
+ "keyboard/OSK_ITEM_BACKGROUND_FOCUS": [
+  "item",
+  "background_focus"
+ ],
+ "keyboard/OSK_ITEM_BACKGROUND_FOCUS_ALPHA": [
+  "item",
+  "background_focus_alpha"
+ ],
+ "keyboard/OSK_ITEM_BORDER": [
+  "item",
+  "border"
+ ],
+ "keyboard/OSK_ITEM_BORDER_ALPHA": [
+  "item",
+  "border_alpha"
+ ],
+ "keyboard/OSK_ITEM_BORDER_FOCUS": [
+  "item",
+  "border_focus"
+ ],
+ "keyboard/OSK_ITEM_BORDER_FOCUS_ALPHA": [
+  "item",
+  "border_focus_alpha"
+ ],
+ "keyboard/OSK_ITEM_RADIUS": [
+  "item",
+  "radius"
+ ],
+ "keyboard/OSK_ITEM_SHADOW_COLOUR": [
+  "item",
+  "shadow",
+  "colour"
+ ],
+ "keyboard/OSK_ITEM_SHADOW_ALPHA": [
+  "item",
+  "shadow",
+  "alpha"
+ ],
+ "keyboard/OSK_ITEM_SHADOW_X_OFFSET": [
+  "item",
+  "shadow",
+  "x",
+  "offset"
+ ],
+ "keyboard/OSK_ITEM_SHADOW_Y_OFFSET": [
+  "item",
+  "shadow",
+  "y",
+  "offset"
+ ],
+ "keyboard/OSK_ITEM_SHADOW_COLOUR_FOCUS": [
+  "item",
+  "shadow",
+  "colour_focus"
+ ],
+ "keyboard/OSK_ITEM_SHADOW_ALPHA_FOCUS": [
+  "item",
+  "shadow",
+  "alpha_focus"
+ ],
+ "keyboard/OSK_ITEM_SHADOW_X_OFFSET_FOCUS": [
+  "item",
+  "shadow",
+  "x",
+  "offset_focus"
+ ],
+ "keyboard/OSK_ITEM_SHADOW_Y_OFFSET_FOCUS": [
+  "item",
+  "shadow",
+  "y",
+  "offset_focus"
+ ],
+ "notification/MSG_BACKGROUND": [
+  "background"
+ ],
+ "notification/MSG_BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "notification/MSG_BORDER": [
+  "border"
+ ],
+ "notification/MSG_BORDER_ALPHA": [
+  "border_alpha"
+ ],
+ "notification/MSG_RADIUS": [
+  "radius"
+ ],
+ "notification/MSG_TEXT": [
+  "text"
+ ],
+ "notification/MSG_TEXT_ALPHA": [
+  "text_alpha"
+ ],
+ "notification/MSG_LEVEL_SUCCESS": [
+  "level",
+  "success"
+ ],
+ "notification/MSG_LEVEL_WARNING": [
+  "level",
+  "warning"
+ ],
+ "notification/MSG_LEVEL_ERROR": [
+  "level",
+  "error"
+ ],
+ "bar/BAR_HEIGHT": [
+  "height"
+ ],
+ "bar/BAR_BACKGROUND": [
+  "background"
+ ],
+ "bar/BAR_BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "bar/BAR_BORDER": [
+  "border"
+ ],
+ "bar/BAR_BORDER_ALPHA": [
+  "border_alpha"
+ ],
+ "bar/BAR_RADIUS": [
+  "radius"
+ ],
+ "bar/BAR_PROGRESS_HEIGHT": [
+  "progress",
+  "height"
+ ],
+ "bar/BAR_PROGRESS_BACKGROUND": [
+  "progress",
+  "background"
+ ],
+ "bar/BAR_PROGRESS_BACKGROUND_ALPHA": [
+  "progress",
+  "background_alpha"
+ ],
+ "bar/BAR_PROGRESS_ACTIVE_BACKGROUND": [
+  "progress",
+  "active",
+  "background"
+ ],
+ "bar/BAR_PROGRESS_ACTIVE_BACKGROUND_ALPHA": [
+  "progress",
+  "active",
+  "background_alpha"
+ ],
+ "bar/BAR_PROGRESS_RADIUS": [
+  "progress",
+  "radius"
+ ],
+ "bar/BAR_ICON": [
+  "icon"
+ ],
+ "bar/BAR_ICON_ALPHA": [
+  "icon_alpha"
+ ],
+ "roll/ROLL_TEXT": [
+  "text"
+ ],
+ "roll/ROLL_TEXT_ALPHA": [
+  "text_alpha"
+ ],
+ "roll/ROLL_BACKGROUND": [
+  "background"
+ ],
+ "roll/ROLL_BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "roll/ROLL_RADIUS": [
+  "radius"
+ ],
+ "roll/ROLL_SELECT_TEXT": [
+  "select",
+  "text"
+ ],
+ "roll/ROLL_SELECT_TEXT_ALPHA": [
+  "select",
+  "text_alpha"
+ ],
+ "roll/ROLL_SELECT_BACKGROUND": [
+  "select",
+  "background"
+ ],
+ "roll/ROLL_SELECT_BACKGROUND_ALPHA": [
+  "select",
+  "background_alpha"
+ ],
+ "roll/ROLL_SELECT_RADIUS": [
+  "select",
+  "radius"
+ ],
+ "roll/ROLL_BORDER_COLOUR": [
+  "border",
+  "colour"
+ ],
+ "roll/ROLL_BORDER_ALPHA": [
+  "border",
+  "alpha"
+ ],
+ "roll/ROLL_BORDER_RADIUS": [
+  "border",
+  "radius"
+ ],
+ "counter/COUNTER_ALIGNMENT": [
+  "alignment"
+ ],
+ "counter/COUNTER_PADDING_AROUND": [
+  "padding",
+  "around"
+ ],
+ "counter/COUNTER_PADDING_SIDE": [
+  "padding",
+  "side"
+ ],
+ "counter/COUNTER_PADDING_TOP": [
+  "padding",
+  "top"
+ ],
+ "counter/COUNTER_BORDER_COLOUR": [
+  "border",
+  "colour"
+ ],
+ "counter/COUNTER_BORDER_ALPHA": [
+  "border",
+  "alpha"
+ ],
+ "counter/COUNTER_BORDER_WIDTH": [
+  "border",
+  "width"
+ ],
+ "counter/COUNTER_RADIUS": [
+  "radius"
+ ],
+ "counter/COUNTER_BACKGROUND": [
+  "background"
+ ],
+ "counter/COUNTER_BACKGROUND_ALPHA": [
+  "background_alpha"
+ ],
+ "counter/COUNTER_TEXT": [
+  "text"
+ ],
+ "counter/COUNTER_TEXT_ALPHA": [
+  "text_alpha"
+ ],
+ "counter/COUNTER_TEXT_FADE_TIME": [
+  "text_fade_time"
+ ],
+ "counter/COUNTER_TEXT_SEPARATOR": [
+  "text_separator"
+ ],
+ "misc/STATIC_ALIGNMENT": [
+  "static_alignment"
+ ],
+ "misc/CONTENT_ITEM_COUNT": [
+  "content",
+  "item",
+  "count"
+ ],
+ "misc/CONTENT_SIZE_TO_CONTENT": [
+  "content",
+  "size_to_content"
+ ],
+ "misc/CONTENT_ALIGNMENT": [
+  "content",
+  "alignment"
+ ],
+ "misc/CONTENT_PADDING_LEFT": [
+  "content",
+  "padding",
+  "left"
+ ],
+ "misc/CONTENT_PADDING_TOP": [
+  "content",
+  "padding",
+  "top"
+ ],
+ "misc/ANIMATED_BACKGROUND": [
+  "animated_background"
+ ],
+ "misc/RANDOM_BACKGROUND": [
+  "random_background"
+ ],
+ "misc/IMAGE_OVERLAY": [
+  "image_overlay"
+ ],
+ "misc/NAVIGATION_TYPE": [
+  "navigation_type"
+ ],
+ "misc/ANTIALIASING": [
+  "antialiasing"
+ ],
+ "misc/LABEL_WIDTH": [
+  "label_width"
+ ],
+ "misc/PEEK_OPACITY": [
+  "peek_opacity"
+ ],
+ "glyph/LIST": [
+  "list"
+ ],
+ "glyph/FOOTER": [
+  "footer"
+ ],
+ "glyph/HEADER": [
+  "header"
+ ],
+ "glyph/GRID": [
+  "grid"
+ ],
+ "terminal/FONT_SIZE": [
+  "font_size"
+ ],
+ "terminal/FOREGROUND": [
+  "foreground"
+ ],
+ "terminal/BACKGROUND": [
+  "background"
+ ],
+ "sdl/TEXTURE_BLEND_MODE": [
+  "texture_blend_mode"
+ ],
+ "sdl/DRAW_BLEND_MODE": [
+  "draw_blend_mode"
+ ],
+ "sdl/RENDER_OFFSET_X": [
+  "render",
+  "offset",
+  "x"
+ ],
+ "sdl/RENDER_OFFSET_Y": [
+  "render",
+  "offset",
+  "y"
+ ],
+ "sdl/SOLID_R": [
+  "solid",
+  "r"
+ ],
+ "sdl/SOLID_G": [
+  "solid",
+  "g"
+ ],
+ "sdl/SOLID_B": [
+  "solid",
+  "b"
+ ]
+}

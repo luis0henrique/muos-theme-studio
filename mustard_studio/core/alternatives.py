@@ -3,7 +3,7 @@
 An alternative named ``X`` can consist of:
 
 * ``alternate/X.ini``            scheme overrides applied after the theme's schemes
-* ``alternate/X.json``           theme.json overrides (read-only in the editor)
+* ``alternate/X.json``           theme.json-style overrides (editable)
 * ``alternate/X.muxalt``         a packaged alternative, extracted over the theme on the device
 * ``alternate/X/...``            a folder alternative (scheme folders per resolution)
 * ``alternate/X_<suffix>...``    companion files (boot logo, reboot/shutdown art...)
@@ -95,8 +95,8 @@ def plan_new_alternative(project, name: str, source: str, kinds: dict[str, str])
                           "renders identically on the device. Packages are read-only in the editor; to recolour, "
                           "create INI overrides on top of it or rebuild the package.")
     elif kind == "json":
-        plan.notes.append(f"“{source}” is defined by theme.json values, which the editor shows read-only.")
-    if f"alternate/{name}.ini" not in plan.files and kind in ("folder", "json"):
+        plan.notes.append(f"“{source}” is defined by theme.json values; they are copied with it.")
+    if f"alternate/{name}.ini" not in plan.files and kind == "folder":
         plan.files[f"alternate/{name}.ini"] = EMPTY_INI
         plan.notes.append("An empty INI file was added so colours can be changed for this alternative only.")
     return plan

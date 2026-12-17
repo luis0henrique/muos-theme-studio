@@ -224,6 +224,9 @@ class FileTab(QWidget):
 
     def validate(self) -> None:
         self.issues.clear()
+        if self.rel.lower().endswith(".json"):
+            self._validate_json()
+            return
         if not self.is_ini:
             return
         doc = IniDocument.parse(self.editor.toPlainText())
@@ -265,7 +268,34 @@ class FileTab(QWidget):
         it.setForeground(tc.colour({"error": "error", "warning": "warning", "info": "info"}[sev]))
         self.issues.addItem(it)
 
-    def goto_key(self, section: str, key: str) -> None:
+    def _validate_json(self) -> None:
+        from ..core.json_document import JsonDocument
+        try:
+            JsonDocument(self.editor.toPlainText())
+        except ValueError as exc:
+            text = str(exc)
+            ln = int(text.split()[1].rstrip(":")) if text.startswith("line ") else 1
+            self._issue(ln, "error", f"{text.split(': ', 1)[-1]} - MustardOS ignores this whole file until it is fixed")
+            self.editor.mark_errors({ln: text})
+            return
+        self.editor.mark_errors({})
+        it = QListWidgetItem("✔ Valid JSON")
+        it.setForeground(tc.colour("success"))
+        self.issues.addItem(it)
+
+    def goto_key(self, section: str, key: str, module: str | None = None) -> None:
+        if self.rel.lower().endswith(".json"):
+            from ..core.json_document import JsonDocument
+            try:
+                doc = JsonDocument(self.editor.toPlainText())
+            except ValueError:
+                return
+            path = doc.scheme_path(section, key, module)
+            node = doc.node(path[:-1]) if path else None
+            member = node.get(path[-1]) if node is not None else None
+            if member is not None:
+                self.editor.goto_line(doc.text.count("\n", 0, member.key_start) + 1)
+            return
         doc = IniDocument.parse(self.editor.toPlainText())
         for line in doc.lines:
             if line.kind == "kv" and line.section == section and line.key == key:
@@ -344,6 +374,8 @@ class RawEditor(QWidget):
         self._update_sections()
 
     def open_file(self, rel: str, section: str | None = None, key: str | None = None) -> None:
+        from ..core.json_document import split_target
+        rel, module = split_target(rel or "")
         if not rel or not self.ctl.project:
             return
         for i in range(self.tabs.count()):
@@ -356,7 +388,7 @@ class RawEditor(QWidget):
             self.tabs.setTabToolTip(self.tabs.count() - 1, rel)
             self.tabs.setCurrentWidget(tab)
         if section is not None and key is not None:
-            self.tabs.currentWidget().goto_key(section, key)
+            self.tabs.currentWidget().goto_key(section, key, module)
         self._update_sections()
 
     def _undo_moved(self, _index: int) -> None:

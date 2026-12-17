@@ -613,6 +613,7 @@ class MainWindow(QMainWindow):
         c.previewChanged.connect(self._preview_changed)
         c.modeChanged.connect(self._mode_changed)
         c.message.connect(lambda m: self.statusBar().showMessage(m, 5000))
+        c.shadowedWrite.connect(self._shadowed_write)
         self.canvas.zoomChanged.connect(self._zoom_changed)
         c.resolutionChanged.connect(lambda _r: (self._fill_preview_combos(), QTimer.singleShot(30, self.canvas.fit_to_window)))
         self.canvas.cursorMoved.connect(self._cursor_moved)
@@ -1182,6 +1183,22 @@ class MainWindow(QMainWindow):
                 self._locate(rel)
             return
         self._open_in_raw(rel, section, key, line)
+
+    def _shadowed_write(self, rows) -> None:
+        """An edit went to a file the device does not use for that value: offer to write it where it counts."""
+        from ..core.json_document import split_target
+        first = rows[0]
+        where = split_target(first.hidden_by)[0] + (" (this screen's section)" if "#modules/" in first.hidden_by else "")
+        names = ", ".join(sorted({w.key for w in rows}))
+        msg = (f"Your change to {names} was saved in {split_target(first.written_to)[0]}, but MustardOS takes "
+               f"this value from {where}, so the device will not show it.\n\nChange it in {where} instead?")
+        fixable = [w for w in rows if not w.hidden_by.startswith("<")]
+        if not fixable:
+            self.statusBar().showMessage(msg.split("\n")[0] + " That file is part of a packaged alternative "
+                                         "and cannot be edited.", 10000)
+            return
+        if QMessageBox.question(self, "Change not visible on the device", msg) == QMessageBox.Yes:
+            self.ctl.fix_shadowed(fixable)
 
     def _open_in_raw(self, rel: str, section: str = "", key: str = "", line: int = 0) -> None:
         self.d_raw.show()
