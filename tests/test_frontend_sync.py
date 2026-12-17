@@ -1,4 +1,5 @@
 """Phase 0: tools/sync_frontend.py parsers, the bundled frontend facts and the screen list."""
+import json
 import os
 import sys
 from pathlib import Path
@@ -123,7 +124,14 @@ def test_legacy_modules_stay_known():
     assert find_unusual_assets(["image/wall/muxnope.png"]) != []
 
 
-@pytest.mark.skipif(not FRONTEND or not Path(FRONTEND).is_dir(), reason="MTS_FRONTEND_SRC not set")
+@pytest.mark.skipif(not FRONTEND, reason="set MTS_FRONTEND_SRC to a checkout, or to 'github' to download it")
 def test_bundled_data_is_up_to_date():
-    """With a frontend checkout, the bundled data must match it (also usable in CI before a release)."""
-    assert sf.main([FRONTEND, "--check"]) == 0
+    """The bundled data must match the frontend sources (meant for CI and before a release).
+
+    ``MTS_FRONTEND_SRC=github`` downloads the pinned commit, so only real parser changes make this fail;
+    ``python tools/sync_frontend.py --check`` compares against the newest frontend instead."""
+    if FRONTEND == "github":
+        pinned = json.loads(sf.FACTS_FILE.read_text(encoding="utf-8"))["frontend_commit"].split()[0]
+        assert sf.main(["--ref", pinned, "--check"]) == 0
+    else:
+        assert sf.main([FRONTEND, "--check"]) == 0

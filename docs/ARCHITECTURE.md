@@ -66,9 +66,11 @@ mustard_studio/
 ## Extending
 
 - **Firmware changes** (new scheme keys, screens, sounds, menu styles, layout JSON keys): run
-  `python tools/sync_frontend.py <frontend checkout>`. It regenerates `core/data/scheme_fields.json` and
-  `core/data/frontend_facts.json` and prints what changed; `--check` changes nothing and exits 1 when the
-  data is stale (run it before every release). Then add descriptions or enums in `scheme_schema.py`, and a
+  `python tools/sync_frontend.py`. It downloads the MustardOS/frontend sources from GitHub into a temporary
+  folder (`--ref` picks a branch, tag or commit; a local checkout path can be given instead), regenerates
+  `core/data/scheme_fields.json` and `core/data/frontend_facts.json` and prints what changed; `--check`
+  changes nothing and exits 1 when the data is stale (run it before every release).
+  `MTS_FRONTEND_SRC=github pytest` re-checks the bundled data against its pinned commit. Then add descriptions or enums in `scheme_schema.py`, and a
   readable title in `constants.SCREEN_TITLES` for any new screen the frontend gives no title.
   Screens the frontend drops move to `constants.LEGACY_MODULES` (with a replacement in `MODULE_ALIASES`
   when there is one) so files for them stay recognised.

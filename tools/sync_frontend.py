@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Regenerate the editor's MustardOS facts from a local frontend checkout.
+"""Regenerate the editor's MustardOS facts from the MustardOS frontend sources.
 
-    git clone --depth 1 https://github.com/MustardOS/frontend ../src/frontend
-    python tools/sync_frontend.py ../src/frontend            # update the data files, print what changed
-    python tools/sync_frontend.py ../src/frontend --check    # change nothing; exit 1 if out of date
+    python tools/sync_frontend.py                  # download github.com/MustardOS/frontend (main), update the data
+    python tools/sync_frontend.py --ref <commit>   # the same, for a given branch, tag or commit
+    python tools/sync_frontend.py --check          # change nothing; exit 1 if the data is out of date
+    python tools/sync_frontend.py <checkout>       # use a local frontend checkout instead of downloading
 
-Reads only the C sources; nothing is compiled or executed.  Writes:
+Without a local checkout the sources are downloaded as a GitHub archive into a temporary folder that is deleted
+afterwards, so nothing is kept outside the project.  Reads only the C sources; nothing is compiled or executed.
+Writes:
 
 * ``mustard_studio/core/data/frontend_facts.json``: screens (with titles), interface sound names, menu style
   keys, theme style-tweak keys and ``layout/<screen>.json`` keys, plus the frontend commit it came from;
@@ -21,6 +24,10 @@ import json
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
+import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -146,14 +153,41 @@ def git_commit(repo: Path) -> str:
         return "unknown"
 
 
-def build_facts(fe: Path) -> dict:
+REPO = "MustardOS/frontend"
+
+
+def _get(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "mustard-theme-studio-sync"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read()
+
+
+@contextmanager
+def downloaded_frontend(ref: str):
+    """Yield ``(folder, "<short sha> <date>")`` for ``ref`` of MustardOS/frontend, unpacked in a temp folder."""
+    info = json.loads(_get(f"https://api.github.com/repos/{REPO}/commits/{ref}"))
+    sha, date = info["sha"], info["commit"]["committer"]["date"][:10]
+    print(f"downloading {REPO} {sha[:7]} ({date}) ...")
+    with tempfile.TemporaryDirectory(prefix="mts-frontend-") as tmp:
+        archive = Path(tmp) / "frontend.tar.gz"
+        archive.write_bytes(_get(f"https://codeload.github.com/{REPO}/tar.gz/{sha}"))
+        out = Path(tmp) / "src"
+        with tarfile.open(archive) as tar:
+            # only the C sources are needed; "data" filter refuses links and paths outside ``out``
+            members = [m for m in tar.getmembers() if m.isdir() or m.name.endswith((".c", ".h"))]
+            tar.extractall(out, members=members, filter="data")
+        (top,) = out.iterdir()
+        yield top, f"{sha[:7]} {date}"
+
+
+def build_facts(fe: Path, commit: str | None = None) -> dict:
     nav = fe / "common" / "ui" / "nav"
     screens = parse_screens(fe / "module")
     titles = parse_titles(read(fe / "common" / "display" / "language.c"))
     layout_sources = {p.name: read(p) for p in (nav / "grid_layout.c", nav / "grid_motion.c", nav / "mascot.c",
                                                  nav / "cell_art.c") if p.exists()}
     return {
-        "frontend_commit": git_commit(fe),
+        "frontend_commit": commit or git_commit(fe),
         "screens": {s: titles.get(s, "") for s in screens},
         "sounds": parse_sounds(read(fe / "common" / "platform" / "audio.c")),
         "menu_styles": parse_menu_styles(read(nav / "menu_style.c")),
@@ -196,14 +230,25 @@ def dump(obj) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("frontend", type=Path, help="path to a MustardOS/frontend checkout")
+    ap.add_argument("frontend", type=Path, nargs="?",
+                    help="a local MustardOS/frontend checkout (default: download it from GitHub)")
+    ap.add_argument("--ref", default="main", help="branch, tag or commit to download (default: main)")
     ap.add_argument("--check", action="store_true", help="write nothing; exit 1 when the data files are stale")
     args = ap.parse_args(argv)
-    fe = args.frontend
-    if not (fe / "common" / "display" / "theme.c").exists():
-        ap.error(f"{fe} does not look like a MustardOS frontend checkout")
+    if args.frontend is None:
+        try:
+            with downloaded_frontend(args.ref) as (fe, commit):
+                return sync(fe, commit, args.check)
+        except OSError as e:
+            print(f"could not download {REPO} {args.ref}: {e}", file=sys.stderr)
+            return 2
+    if not (args.frontend / "common" / "display" / "theme.c").exists():
+        ap.error(f"{args.frontend} does not look like a MustardOS frontend checkout")
+    return sync(args.frontend, None, args.check)
 
-    facts = build_facts(fe)
+
+def sync(fe: Path, commit: str | None, check: bool) -> int:
+    facts = build_facts(fe, commit)
     schema = extract_schema(read(fe / "common" / "display" / "theme.c"))
     old_facts = json.loads(FACTS_FILE.read_text(encoding="utf-8")) if FACTS_FILE.exists() else {}
     old_schema = json.loads(SCHEMA_FILE.read_text(encoding="utf-8")) if SCHEMA_FILE.exists() else []
@@ -216,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
         for line in lines:
             print(line)
     stale = bool(fd or sd)
-    if args.check:
+    if check:
         return 1 if stale else 0
     DATA.mkdir(parents=True, exist_ok=True)
     FACTS_FILE.write_text(dump(facts), encoding="utf-8", newline="\n")
