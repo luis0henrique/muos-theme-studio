@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable
 
+from . import menu_style
 from .assets import MUSIC_FORMATS
 from .constants import ALL_RESOLUTION_NAMES, SOUND_NAMES
 from .versions import NEWEST
@@ -262,9 +263,12 @@ def _highlight_zoom(s: Scan) -> FeatureState:
 
 def _menu_style(s: Scan) -> FeatureState:
     name = s.value("muxlaunch", "misc", "MENU_STYLE_NAME", "") or ""
-    if isinstance(name, str) and name.strip():
-        return _used([f"[misc] MENU_STYLE_NAME = {name.strip()}"], name.strip())
-    return FeatureState()
+    if not isinstance(name, str) or name.strip().lower() in ("", "theme"):
+        return FeatureState()
+    evidence = [f"[misc] MENU_STYLE_NAME = {name.strip()}"]
+    key = menu_style.canonical(name)
+    return _used(evidence, menu_style.TITLES[key]) if key else \
+        FeatureState(PROBLEM, f"MustardOS has no style named {name.strip()}", evidence)
 
 
 def _style_tweaks(s: Scan) -> FeatureState:
@@ -402,7 +406,7 @@ FEATURES: list[Feature] = [
             min_version=NEWEST),
     Feature("style_tweaks", "Menu style tweaks", "Layout",
             "Theme adjustments for the built-in menu styles (\"styles\" in theme.json).", _style_tweaks,
-            min_version=NEWEST, editable=False),
+            min_version=NEWEST),
     Feature("cell_art", "Menu card art", "Layout", "Pictures drawn inside main-menu cells (image/menu/).",
             _cell_art, min_version=NEWEST, editable=False),
     Feature("mascot", "Mascot", "Layout", "An animated character that follows the highlighted item.", _mascot,

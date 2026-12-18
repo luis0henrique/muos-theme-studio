@@ -8,6 +8,8 @@ screen's effective scheme (frontend grid.c):
 * carousel  a grid with one row or one column whose longer side is odd and > 2 (is_carousel_grid_mode)
 * free      a grid whose cells a free layout places one by one (layout/<screen>.json, MustardOS 2612;
             core.layout_json). Only the main menu has named items to place.
+* style     a built-in main menu style ([misc] MENU_STYLE_NAME, MustardOS 2612; core.menu_style), which replaces
+            all of the above while it is named
 
 plan_layout() returns the scheme writes for one switch; the caller applies them as one undo step.
 Writes go to the file chosen by "Changes apply to" (a scope); when a later layer would hide that file's
@@ -17,16 +19,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-LIST, GRID, CAROUSEL, FREE = "list", "grid", "carousel", "free"
-MODES = [LIST, GRID, CAROUSEL, FREE]
-MODE_TITLES = {LIST: "List", GRID: "Grid", CAROUSEL: "Carousel", FREE: "Free"}
+LIST, GRID, CAROUSEL, FREE, STYLE = "list", "grid", "carousel", "free", "style"
+MODES = [LIST, GRID, CAROUSEL, FREE, STYLE]
+MODE_TITLES = {LIST: "List", GRID: "Grid", CAROUSEL: "Carousel", FREE: "Free", STYLE: "Style"}
 MODE_HELP = {
     LIST: "One item per row, the classic MustardOS look.",
     GRID: "Items in columns and rows, usually with pictures.",
     CAROUSEL: "One row that scrolls around the highlighted item, which stays in the middle.",
     FREE: "Each item placed and sized by hand: drag the items in the preview.",
+    STYLE: "A ready-made arrangement built into MustardOS, such as Dock or Cover Flow.",
 }
 DEFAULT_GRID = (4, 2)
+STYLE_SCREEN = "muxlaunch"
+DEFAULT_STYLE = "carousel"
 FREE_SCREENS = {"muxlaunch"}          # items are keyed by name; other grid screens have no named items
 
 # "Changes apply to" choices: (scope id, plain-language label)
@@ -47,17 +52,20 @@ class LayoutPlan:
     new_files: dict[str, str] = field(default_factory=dict)              # rel -> text (a new free layout)
     delete_files: list[str] = field(default_factory=list)                # free layout files to remove
     remove_json: list[tuple[str, list[str]]] = field(default_factory=list)   # (theme.json, path) to remove
+    remove_scheme: list[tuple[str, str, str]] = field(default_factory=list)  # (target, section, key) to remove
 
     @property
     def files(self) -> list[str]:
         from .json_document import split_target
         out = {split_target(t)[0] if not t.startswith("*") else "every theme.json" for t, *_ in self.changes}
         out |= set(self.new_files) | set(self.delete_files) | {rel for rel, _p in self.remove_json}
+        out |= {split_target(t)[0] for t, _s, _k in self.remove_scheme}
         return sorted(out)
 
     @property
     def empty(self) -> bool:
-        return not (self.changes or self.new_files or self.delete_files or self.remove_json)
+        return not (self.changes or self.new_files or self.delete_files or self.remove_json
+                    or self.remove_scheme)
 
     def apply(self, project) -> None:
         for rel, text in self.new_files.items():
@@ -69,6 +77,8 @@ class LayoutPlan:
             doc = project._json_doc(rel)
             if doc.remove(path):
                 project.write_bytes(rel, doc.to_bytes())
+        for target, sec, key in self.remove_scheme:
+            project.scheme_remove(target, sec, key)
         for target, sec, key, val in self.changes:
             project.scheme_set(target, sec, key, val)
 
@@ -99,8 +109,19 @@ def mode_of(cols: int, rows: int) -> str:
     return CAROUSEL if (rows == 1 or cols == 1) and n > 2 and n % 2 == 1 else GRID
 
 
+def menu_style(resolver, module: str) -> str:
+    """The menu style in use on this screen ("" = none)."""
+    from .menu_style import named_style
+    return named_style(resolver) if module == STYLE_SCREEN else ""
+
+
 def free_layout(resolver, module: str):
-    """The free layout in use (core.layout_json.LayoutSource), or None. Used only while the screen is a grid."""
+    """The free layout in use (core.layout_json.LayoutSource), or None. Used only while the screen is a grid and no
+    menu style replaces it."""
+    return None if menu_style(resolver, module) else _own_free_layout(resolver, module)
+
+
+def _own_free_layout(resolver, module: str):
     from .layout_json import find_layout
     cols, rows = counts(resolver, module)
     base = mode_of(cols, rows)
@@ -119,6 +140,8 @@ def free_layout_file(resolver, module: str) -> str | None:
 
 
 def current_layout(resolver, module: str) -> str:
+    if menu_style(resolver, module):
+        return STYLE
     if free_layout(resolver, module) is not None:
         return FREE
     return mode_of(*counts(resolver, module))
@@ -161,15 +184,47 @@ def _remove_free(resolver, module: str, plan: "LayoutPlan") -> None:
         plan.notes.append("Another free layout file for this screen remains; it is used once this one is gone.")
 
 
-def layout_target(resolver, module: str, key: str, scope: str) -> tuple[str, str]:
+def layout_target(resolver, module: str, key: str, scope: str, section: str = "grid") -> tuple[str, str]:
     """(target, note): the scope's file, moved to a later layer when that layer would hide the value."""
-    target = resolver.edit_target(module, "grid", key, scope_policy(resolver, scope))
-    hidden = [layer for layer in resolver.shadowing_layers(module, "grid", key, target)
+    target = resolver.edit_target(module, section, key, scope_policy(resolver, scope))
+    hidden = [layer for layer in resolver.shadowing_layers(module, section, key, target)
               if layer.editable] if not target.startswith("*") else []
     if hidden:
         return hidden[-1].path, f"{key} is written to {hidden[-1].path.split('#')[0]}, which overrides the " \
                                 f"chosen file on the device."
     return target, ""
+
+
+def plan_style(resolver, style: str, scope: str = "screen") -> LayoutPlan:
+    """Name a built-in menu style for the main menu. The theme's own layout stays in the files underneath."""
+    from .menu_style import NAME_KEY, STYLES
+    if style not in STYLES:
+        raise ValueError(f"unknown menu style {style!r}")
+    plan = LayoutPlan(STYLE)
+    if menu_style(resolver, STYLE_SCREEN) == style:
+        return plan
+    target, note = layout_target(resolver, STYLE_SCREEN, NAME_KEY[1], "screen" if scope in ("", "source") else scope,
+                                 NAME_KEY[0])
+    plan.changes.append((target, *NAME_KEY, style))
+    if note:
+        plan.notes.append(note)
+    return plan
+
+
+def _leave_style(resolver, module: str, plan: LayoutPlan, scope: str) -> None:
+    """Stop naming a menu style, so the theme's own layout shows again."""
+    from .menu_style import NAME_KEY, canonical
+    if not menu_style(resolver, module):
+        return
+    for layer in resolver.layers(module):
+        if not canonical(layer.values.get(NAME_KEY, "")):
+            continue
+        if layer.editable:
+            plan.remove_scheme.append((layer.path, *NAME_KEY))
+        else:                                          # cannot be removed there: "theme" names no style
+            target, _note = layout_target(resolver, module, NAME_KEY[1], scope, NAME_KEY[0])
+            plan.remove_scheme = [r for r in plan.remove_scheme if r[0] != target]
+            plan.changes.append((target, *NAME_KEY, "theme"))
 
 
 def plan_layout(resolver, module: str, mode: str, cols: int | None = None, rows: int | None = None,
@@ -179,7 +234,9 @@ def plan_layout(resolver, module: str, mode: str, cols: int | None = None, rows:
     scope = "screen" if scope in ("", "source") else scope
     cur_cols, cur_rows = counts(resolver, module)
     if mode == FREE:
-        return _plan_free(resolver, module, items or [], scope)
+        plan = _plan_free(resolver, module, items or [], scope)
+        _leave_style(resolver, module, plan, scope)
+        return plan
     if mode == LIST:
         want = {"COLUMN_COUNT": 0}
     elif mode == GRID:
@@ -197,6 +254,7 @@ def plan_layout(resolver, module: str, mode: str, cols: int | None = None, rows:
     else:
         raise ValueError(f"unknown layout {mode!r}")
     plan = LayoutPlan(mode)
+    _leave_style(resolver, module, plan, scope)
     for key, value in want.items():
         if (cur_cols, cur_rows)[key == "ROW_COUNT"] == value and mode_of(cur_cols, cur_rows) == mode:
             continue
@@ -204,7 +262,7 @@ def plan_layout(resolver, module: str, mode: str, cols: int | None = None, rows:
         plan.changes.append((target, "grid", key, str(value)))
         if note:
             plan.notes.append(note)
-    if mode != LIST and free_layout(resolver, module) is not None:
+    if mode != LIST and _own_free_layout(resolver, module) is not None:
         _remove_free(resolver, module, plan)
     return plan
 
@@ -215,7 +273,7 @@ def _plan_free(resolver, module: str, items: list[str], scope: str) -> LayoutPla
     plan = LayoutPlan(FREE)
     if module not in FREE_SCREENS:
         raise ValueError("only the main menu has named items to place")
-    if free_layout(resolver, module) is not None:
+    if _own_free_layout(resolver, module) is not None:
         return plan
     cols, rows = counts(resolver, module)
     if mode_of(cols, rows) != GRID or cols * rows < len(items):

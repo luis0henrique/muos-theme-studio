@@ -64,6 +64,7 @@ class ProjectController(QObject):
         self.mode = "edit"
         self.selected: Element | None = None
         self.elements: list[Element] = []
+        self.menu_style = None                 # core.menu_style.Style drawn on the main menu, if any
         self._resolver: ThemeResolver | None = None
         self.use_bundled = True
         self.language = "English"        # previewed language: picks image/<Language>/ and font/<Language>/ files
@@ -235,6 +236,28 @@ class ProjectController(QObject):
         self.selected = el
         self.selectionChanged.emit(el)
 
+    def move_focus(self, dx: int, dy: int) -> None:
+        """Move the highlight the way the D-pad does on the screen shown."""
+        nav = self.nav
+        r = self.resolver
+        if r is None:
+            return
+        cells = [e for e in self.elements if e.kind == "cell"]
+        if nav.overlay or not cells and self.menu_style is None:
+            nav.move(dy or dx * (1 if nav.overlay else max(1, sum(1 for e in self.elements if e.kind == "item"))))
+            return
+        if self.menu_style is not None:
+            from ..core.menu_style import navigate
+            names = [it.glyph for it in nav.screen.items]
+            rects = {names.index(n): (e.rect.left(), e.rect.top(), e.rect.right(), e.rect.bottom()) for e in cells
+                     if (n := e.id.rsplit(".", 1)[1]) in names}
+            nav.index = navigate(self.menu_style, nav.index, len(names), dx, dy, rects)
+            return
+        cols = r.value(self.module, "grid", "COLUMN_COUNT", 0)
+        rows = r.value(self.module, "grid", "ROW_COUNT", 0)
+        carousel = (rows == 1 or cols == 1) and max(cols, rows) > 2 and max(cols, rows) % 2 == 1
+        nav.move(dx if dx else dy * (cols if not carousel else 0 if rows == 1 else 1))
+
     def set_elements(self, elements: list[Element]) -> None:
         self.elements = elements
         if self.selected:
@@ -303,7 +326,8 @@ class ProjectController(QObject):
         from ..core.json_document import split_target
         plan.changes = self._expand(plan.changes)
         paths = sorted({split_target(c[0])[0] for c in plan.changes} | set(plan.new_files) | set(plan.delete_files)
-                       | {rel for rel, _p in plan.remove_json})
+                       | {rel for rel, _p in plan.remove_json}
+                       | {split_target(t)[0] for t, _s, _k in plan.remove_scheme})
         try:
             return self._record(self.project, text, paths, lambda: plan.apply(self.project))
         except ValueError as exc:

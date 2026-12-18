@@ -159,7 +159,11 @@ first. Sizes come from `[font] FONT_*_SIZE`; `0` means the device default: 20 px
 ## 10. Version differences observed
 
 - The current frontend also reads `theme.json`, menu-style and per-module layout JSON. The editor reads and
-  edits `theme.json`, alternative `.json` and free-layout files. Menu styles are not drawn yet.
+  edits `theme.json`, alternative `.json`, free-layout files and menu styles.
+- Menu styles (2612, main menu only): `[misc] MENU_STYLE_NAME` names a built-in arrangement, which replaces the
+  theme's grid, carousel, list or free layout. `theme` or an empty value names none. `[misc] MENU_STYLE` says whether
+  users may choose their own: `-1` automatic, `0` no, above 0 yes; the style the theme names shows either way.
+  Adjustments live in `theme.json` `modules.muxlaunch.styles.<style>`.
 - Grid images now fall back to glyphs. The Coffee.Time screenshot (older release) shows no grid icons, but on
   the current frontend its `glyph/muxlaunch/*.png` icons will appear inside the transparent grid cells.
 - The keys `META_CUT`, `COUNTER_ENABLED`, `PANEL_WIDTH` and `OVERLAY_IMAGE` from older themes are ignored by

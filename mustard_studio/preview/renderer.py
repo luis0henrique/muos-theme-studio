@@ -15,13 +15,15 @@ Layout rules are ported from the frontend (see docs/PREVIEW_FIDELITY.md):
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Callable
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import (QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen)
+from PySide6.QtGui import (QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF,
+                           QTransform)
 
-from ..core import layout_json
+from ..core import layout_json, menu_style
 from ..core.resolver import ThemeResolver
 from .assets import AssetCache, FontHandle, recolour
 from .elements import Element, KeyBinding as KB
@@ -30,6 +32,26 @@ from .screens import Navigator, Screen
 
 def qcolor(rgb: int, alpha: int = 255) -> QColor:
     return QColor((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, max(0, min(255, int(alpha))))
+
+
+def tilt_projection(cell: QRectF, entry) -> Callable[[float, float], QPointF]:
+    """layer_3d_project(): where a point of the flat cell lands once the cell is turned (no fold, no anchor)."""
+    rx, ry, rz = (math.radians(a) for a in (entry.rotate_x, entry.rotate_y, entry.angle))
+    cx, cy = cell.center().x(), cell.center().y()
+    focal = entry.perspective or 2 * max(cell.width(), cell.height())
+
+    def turned(x: float, y: float) -> tuple[float, float, float]:
+        px = (x - cx) * math.cos(rz) - (y - cy) * math.sin(rz)
+        py = (x - cx) * math.sin(rz) + (y - cy) * math.cos(rz)
+        z = px * math.sin(ry)
+        return px * math.cos(ry), py * math.cos(rx) + z * math.sin(rx), z * math.cos(rx) - py * math.sin(rx)
+    nearest = min(turned(x, y)[2] for x in (cell.left(), cell.right()) for y in (cell.top(), cell.bottom()))
+
+    def project(x: float, y: float) -> QPointF:
+        tx, ty, tz = turned(x, y)
+        scale = focal / max(1.0, focal + tz + entry.depth - nearest)
+        return QPointF(cx + tx * scale, cy + ty * scale)
+    return project
 
 
 @dataclass
@@ -62,6 +84,7 @@ class RenderOptions:
     video_frame: Callable[[str], QImage | None] | None = None   # first frame of a video, None until it is known
     preview: bool = False          # Preview mode: show the highlighted cell's focus zoom
     device: DeviceSettings = field(default_factory=DeviceSettings)
+    style_tweaks: dict | None = None       # menu style adjustments being tried out (None = the saved ones)
 
 
 @dataclass
@@ -71,21 +94,29 @@ class RenderResult:
     height: int
     notes: list[str]
     module: str
+    style: "menu_style.Style | None" = None      # the main menu style in use
 
 
 class Renderer:
     def __init__(self, cache: AssetCache | None = None):
         self.cache = cache or AssetCache()
+        self.style: menu_style.Style | None = None
 
     # ================================================================= helpers
     def _v(self, sec: str, key: str, default=0):
+        if self.style is not None and (sec, key) in self.style.values:
+            return self.style.values[(sec, key)]
         return self.r.value(self.module, sec, key, default)
 
-    def _font(self, section: str | None, grid: bool = False) -> FontHandle:
+    def _layout(self):
+        """The free layout in use: the one a menu style builds, else the theme's own."""
+        return self.style.source if self.style is not None else layout_json.find_layout(self.r, self.module)
+
+    def _font(self, section: str | None, grid: bool = False, scale: int = 100) -> FontHandle:
         ref = self.r.font(self.module, section, grid=grid)
         size = self.r.font_size(self.module, section or "list", grid)
         data = self.r.read_ref(ref) if ref else None
-        return self.cache.font(data, ref or "", size)
+        return self.cache.font(data, ref or "", max(1, size * scale // 100))
 
     def _image(self, ref: str | None, size: tuple[int, int] | None = None) -> QImage | None:
         if not ref:
@@ -237,6 +268,10 @@ class Renderer:
         return QRectF((W - w) / 2, (H - h) / 2, w, h)
 
     def _add(self, el: Element) -> Element:
+        if self.style is not None:             # values the menu style replaces cannot be dragged
+            fixed = self.style.values
+            el.x, el.y, el.w, el.h = ([b for b in bs if b.ident not in fixed] for bs in (el.x, el.y, el.w, el.h))
+            el.props = [k for k in el.props if k not in fixed]
         el.z = len(self.elements)
         self.elements.append(el)
         return el
@@ -249,6 +284,8 @@ class Renderer:
         self.opts = options or RenderOptions()
         screen = nav.screen
         self.module = screen.module
+        self.style = menu_style.active(resolver, screen.module, self.opts.device.menu_label, self.opts.style_tweaks) \
+            if screen.grid_capable and self.opts.grid_override is None else None
         self.elements: list[Element] = []
         self.notes: list[str] = []
         W, H = resolver.width, resolver.height
@@ -264,7 +301,7 @@ class Renderer:
         p.restore()
         if own_image is not None:
             p.end()
-        return RenderResult(self.elements, W, H, self.notes, self.module)
+        return RenderResult(self.elements, W, H, self.notes, self.module, self.style)
 
     def _hidden(self, el_id: str) -> bool:
         return el_id in self.opts.hidden
@@ -383,7 +420,7 @@ class Renderer:
 
     def _render_mascot(self, p: QPainter, screen: Screen, nav: Navigator, W: int, H: int) -> None:
         """mascot.c: the first frame, beside the highlighted cell (no bounce or walking in the editor)."""
-        m = layout_json.mascot(layout_json.find_layout(self.r, screen.module))
+        m = layout_json.mascot(self._layout())
         item = nav.focused_item()
         cell = next((e for e in self.elements if item and e.id == f"grid.cell.{item.glyph or nav.index}"), None)
         if m is None or cell is None:
@@ -684,9 +721,14 @@ class Renderer:
         fade = v("grid", "CAROUSEL_FADE")
         panel_font = self._font("panel", grid=True)
         first_cell = True
-        free = layout_json.find_layout(self.r, screen.module)
+        free = self._layout()
         zoom = free.focus_zoom if free and not carousel else 0
-        if free:
+        full_names = layout_json.full_names(free)
+        gap = v("grid", "LAYOUT_SLOT_GAP") if carousel else 0
+        page = cur // 4 * W if self.style is not None and self.style.key == "paged" else 0
+        if self.style is not None:
+            self.notes.append(f"Menu style: {self.style.title}")
+        elif free:
             self.notes.append(f"Free layout: {free.ref.split('>')[-1]}")
         drawn: list = []
         for slot_i, (idx, col, row, focused, distance) in enumerate(slots):
@@ -710,7 +752,10 @@ class Renderer:
             target = (f"{self.r.choice.folder + '/' if self.r.choice.folder else ''}image/grid/"
                       f"{self.module}/{it.glyph}.png") if screen.module == "muxlaunch" else ""
             if entry is not None:
-                cell = QRectF(panel.left() + entry.x, panel.top() + entry.y, entry.w, entry.h)
+                if carousel and entry.opacity <= 0:
+                    continue                       # only there to slide in on the device
+                cell = QRectF(panel.left() + entry.x + gap * (slot_i - carousel_count // 2) - page,
+                              panel.top() + entry.y, entry.w, entry.h)
                 if art_img is not None:
                     img_ref, foc_ref = art_ref, None
                     target = (f"{self.r.choice.folder + '/' if self.r.choice.folder else ''}image/menu/"
@@ -723,9 +768,11 @@ class Renderer:
                 binds = dict(x=lb("x", entry.x), y=lb("y", entry.y), w=lb("w", entry.w), h=lb("h", entry.h))
                 file_name = free.ref.split(">")[-1]
                 note = f"Placed by {file_name}" + (f" (theme.json, {free.module})" if free.module else "")
-                if entry.unsupported:
+                if self.style is not None:
+                    note = f"Placed by the {self.style.title} menu style."
+                elif entry.unsupported:
                     note += "\nNot drawn by the editor: " + ", ".join(entry.unsupported)
-                warning = "3-D tilt is not drawn in the editor." if entry.three_d else ""
+                warning = ""
             else:
                 binds = dict(w=[KB("grid", "CELL_WIDTH")], h=[KB("grid", "CELL_HEIGHT")])
                 note = "All cells share CELL_WIDTH/HEIGHT; dragging a cell edge resizes every cell."
@@ -757,14 +804,83 @@ class Renderer:
             p.setOpacity(opacity)
             c = cell.center()
             scale = zoom / 100 if focused and zoom > 0 and self.opts.preview else 1.0
-            angle = entry.angle if entry is not None else 0
+            three_d = entry is not None and entry.three_d
+            angle = entry.angle if entry is not None and not three_d else 0
             if scale != 1.0 or angle:
                 p.translate(c)
                 p.rotate(angle)
                 p.scale(scale, scale)
                 p.translate(-c)
-            self._draw_cell(p, cell, it, focused, img_ref, foc_ref, panel_font, entry, art_img)
+            font = panel_font if entry is None or entry.text_size in (100, 0) else \
+                self._font("panel", grid=True, scale=entry.text_size)
+            name = it.label if full_names else it.short or it.label
+
+            def draw(q, _a=(cell, it, focused, img_ref, foc_ref, font, entry, art_img, name)):
+                self._draw_cell(q, *_a)
+            if three_d:
+                self._draw_tilted(p, cell, entry, draw)
+            else:
+                draw(p)
             p.restore()
+        if page or (self.style is not None and self.style.key == "paged"):
+            self._page_dots(p, next((d[1] for d in drawn), None), cur // 4, W)
+
+    def _page_dots(self, p: QPainter, first: QRectF | None, page: int, W: int) -> None:
+        """muxlaunch.c paged_update(): two dots under the items."""
+        if first is None:
+            return
+        p.save()
+        p.setPen(Qt.NoPen)
+        for i in range(2):
+            p.setBrush(qcolor(self._v("grid", "CELL_FOCUS_BACKGROUND"), 255 if i == page else 102))
+            p.drawEllipse(QRectF(W / 2 - 5 + i * 20 - 10, first.bottom() + 13, 10, 10))
+        p.restore()
+
+    def _draw_tilted(self, p: QPainter, cell: QRectF, entry, draw) -> None:
+        """lv_draw_sdl_layer.c: the cell as a flat picture turned in space, with its mirror image below."""
+        m = p.worldTransform()
+        s = max(1.0, min(3.0, math.hypot(m.m11(), m.m12())))
+        pad = 4 + max(0, self._v("grid", "CELL_SHADOW_WIDTH")) + max(abs(self._v("grid", "CELL_SHADOW_X_OFFSET")),
+                                                                     abs(self._v("grid", "CELL_SHADOW_Y_OFFSET")))
+        area = cell.adjusted(-pad, -pad, pad, pad)
+        layer = QImage(max(1, round(area.width() * s)), max(1, round(area.height() * s)),
+                       QImage.Format_ARGB32_Premultiplied)
+        layer.fill(Qt.transparent)
+        q = QPainter(layer)
+        q.setRenderHints(p.renderHints())
+        q.scale(s, s)
+        q.translate(-area.topLeft())
+        draw(q)
+        q.end()
+        project = tilt_projection(cell, entry)
+        p.save()
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+
+        def put(img: QImage, r: QRectF) -> None:
+            src = QPolygonF([QPointF(0, 0), QPointF(img.width(), 0), QPointF(img.width(), img.height()),
+                             QPointF(0, img.height())])
+            dst = QPolygonF([project(x, y) for x, y in ((r.left(), r.top()), (r.right(), r.top()),
+                                                        (r.right(), r.bottom()), (r.left(), r.bottom()))])
+            t = QTransform.quadToQuad(src, dst)
+            if t is not None:
+                p.save()
+                p.setTransform(t, True)
+                p.drawImage(0, 0, img)
+                p.restore()
+        if entry.reflect:
+            h = cell.height() * 0.4
+            part = layer.copy(round(pad * s), round((pad + cell.height() - h) * s), round(cell.width() * s),
+                              max(1, round(h * s))).transformed(QTransform.fromScale(1, -1))
+            q = QPainter(part)
+            q.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+            g = QLinearGradient(0, 0, 0, part.height())
+            g.setColorAt(0, QColor(0, 0, 0, entry.reflect))
+            g.setColorAt(1, QColor(0, 0, 0, 0))
+            q.fillRect(part.rect(), g)
+            q.end()
+            put(part, QRectF(cell.left(), cell.bottom(), cell.width(), h))
+        put(layer, area)
+        p.restore()
 
     def _cell_art(self, item: str, mode: str, focused: bool) -> str | None:
         """cell_art.c: image/menu/<screen>/<item>.png. With a named menu style, "cover" also accepts wallpapers."""
@@ -773,7 +889,8 @@ class Renderer:
         normal = find("menu", item)
         if mode == "native":
             return (focused and normal and find("menu", f"{item}_focused")) or normal
-        return normal or (find("wall", item) if self._v("misc", "MENU_STYLE_NAME", "") else None)
+        return normal or (find("wall", item) if self._v("misc", "MENU_STYLE_NAME", "")
+                          and not (self.style is not None and menu_style.has_card_art(self.r)) else None)
 
     def _grid_item_images(self, screen: Screen, it) -> tuple[str | None, str | None]:
         if screen.module == "muxlaunch" or not screen.catalogue:
@@ -790,7 +907,7 @@ class Renderer:
         return img, foc or img
 
     def _draw_cell(self, p: QPainter, cell: QRectF, it, focused: bool, img_ref, foc_ref,
-                   font: FontHandle, entry=None, art: QImage | None = None) -> None:
+                   font: FontHandle, entry=None, art: QImage | None = None, name: str = "") -> None:
         v = self._v
         st = "FOCUS" if focused else "DEFAULT"
         if art is not None and entry.art == "native":       # the picture replaces the whole cell
@@ -802,15 +919,23 @@ class Renderer:
         if not cover and (entry is None or entry.shadow):
             self._shadow(p, cell, radius, v("grid", "CELL_SHADOW_WIDTH"), v("grid", "CELL_SHADOW"),
                          v("grid", "CELL_SHADOW_X_OFFSET"), v("grid", "CELL_SHADOW_Y_OFFSET"))
+        shape = QPainterPath()                              # a picture cell may lean (parallelogram)
+        if cover:
+            lean = min(abs(entry.slant), cell.width() - 1)
+            top, bottom = (lean, 0) if entry.slant > 0 else (0, lean)
+            face = cell.width() - lean
+            shape.addPolygon(QPolygonF([cell.topLeft() + QPointF(x, y) for x, y in (
+                (top, 0), (top + face, 0), (bottom + face, cell.height()), (bottom, cell.height()))]))
+            shape.closeSubpath()
         if art is not None:
             p.save()
-            p.setClipRect(cell, Qt.IntersectClip)
+            p.setClipPath(shape, Qt.IntersectClip)
             p.setRenderHint(QPainter.SmoothPixmapTransform, False)
             aw = max(cell.width(), art.width() * cell.height() / max(1, art.height()))
             p.drawImage(QRectF(cell.center().x() - aw / 2, cell.top(), aw, cell.height()), art)
             p.restore()
         elif cover:
-            self._fill_bg(p, cell, 0, v("grid", f"CELL_{st}_BACKGROUND"), v("grid", f"CELL_{st}_BACKGROUND_ALPHA"))
+            p.fillPath(shape, qcolor(v("grid", f"CELL_{st}_BACKGROUND"), v("grid", f"CELL_{st}_BACKGROUND_ALPHA")))
         else:
             self._fill_bg(p, cell, radius, v("grid", f"CELL_{st}_BACKGROUND"),
                       v("grid", f"CELL_{st}_BACKGROUND_ALPHA"),
@@ -852,7 +977,7 @@ class Renderer:
             if label == "beside":
                 pad = cell.height() / 6
                 nat = QRectF(cell.left() + pad, cell.top() + (cell.height() - nat_h) / 2, nat_w, nat_h)
-            elif label == "below":
+            elif label in ("below", "none"):
                 nat = QRectF(cell.left() + (cell.width() - nat_w) / 2, cell.top() + (cell.height() - nat_h) / 2,
                              nat_w, nat_h)
             elif named:
@@ -863,20 +988,23 @@ class Renderer:
             c = nat.center()
             rect = QRectF(c.x() - nat_w * scale / 2, c.y() - nat_h * scale / 2, nat_w * scale, nat_h * scale)
             p.save()
-            p.setClipPath(self._rounded(cell, radius))
+            if entry is None or entry.glyph <= min(entry.w, entry.h):      # a larger glyph may stick out
+                p.setClipPath(self._rounded(cell, radius), Qt.IntersectClip)
             self._draw_image(p, img, rect, v("grid", f"CELL_{st}_IMAGE_ALPHA", 255),
                              v("grid", f"CELL_{st}_IMAGE_RECOLOUR"), v("grid", f"CELL_{st}_IMAGE_RECOLOUR_ALPHA"))
             p.restore()
+        if entry is not None and entry.text and entry.art == "cover" and label != "none":
+            if focused:
+                self._slice_text(p, cell, entry, font, name)
+            return
         if named:
             side = v("grid", "CELL_TEXT_PADDING_SIDE")
             bottom = v("grid", "CELL_TEXT_PADDING_BOTTOM")
             text_rect = QRectF(cell.left() + side, cell.top(), cell.width() - 2 * side, cell.height() - bottom)
             mode = "wrap" if v("grid", "CELL_LABEL_LONG_MODE", 0) == 0 else "dot"
             if label in ("below", "beside"):           # free layout label placement (grid_layout.c)
-                raw = entry.raw
                 if label == "below":
-                    lw = int(raw.get("label_width", cell.width() * 7 / 4))
-                    gap = int(raw.get("label_gap", cell.height() / 12))
+                    lw, gap = entry.label_width, entry.label_gap
                     text_rect = QRectF(cell.center().x() - lw / 2, cell.bottom() + gap, lw, font.line_height * 2)
                     valign = "top"
                 else:
@@ -885,18 +1013,33 @@ class Renderer:
                     text_rect = QRectF(cell.left() + glyph + pad * 2, cell.top(), cell.width() - glyph - pad * 3,
                                        cell.height())
                     valign = "center"
-                self._text(p, font, text_rect, it.short or it.label, v("grid", f"CELL_{st}_TEXT"),
+                self._text(p, font, text_rect, name, v("grid", f"CELL_{st}_TEXT"),
                            v("grid", f"CELL_{st}_TEXT_ALPHA"), align=2 if label == "below" else 1, mode="dot",
                            valign=valign)
                 return
-            self._text(p, font, text_rect, it.short or it.label, v("grid", f"CELL_{st}_TEXT"),
+            self._text(p, font, text_rect, name, v("grid", f"CELL_{st}_TEXT"),
                        v("grid", f"CELL_{st}_TEXT_ALPHA"), align=2, mode=mode, valign="bottom",
                        line_space=v("grid", "CELL_TEXT_LINE_SPACING"))
+
+    def _slice_text(self, p: QPainter, cell: QRectF, entry, font: FontHandle, name: str) -> None:
+        """grid_layout.c slice_label(): the full name in white on a dark strip, following the lean."""
+        length = max(16, int(entry.h * 0.7) if abs(entry.text_angle) > 45 else entry.w - abs(entry.slant) - 16)
+        h = font.line_height + 8
+        lean = entry.slant * (0.5 - (entry.text_y / entry.h if entry.h else 0.5))
+        c = QPointF(cell.center().x() + lean + entry.text_x, cell.top() + entry.text_y)
+        box = QRectF(-length / 2, -h / 2, length, h)
+        p.save()
+        p.setClipRect(cell, Qt.IntersectClip)
+        p.translate(c)
+        p.rotate(-entry.text_angle)
+        self._fill_bg(p, box, 6, 0, entry.text_bg)
+        self._text(p, font, box.adjusted(8, 4, -8, -4), name, 0xFFFFFF, 255, align=2)
+        p.restore()
 
     def _render_current_label(self, p: QPainter, screen: Screen, nav: Navigator, W: int, H: int) -> None:
         v = self._v
         item = nav.focused_item()
-        if not item:
+        if not item or layout_json.full_names(self._layout()):
             return
         text_alpha = v("grid", "CURRENT_ITEM_LABEL_TEXT_ALPHA")
         bg_alpha = v("grid", "CURRENT_ITEM_LABEL_BACKGROUND_ALPHA")
@@ -924,6 +1067,11 @@ class Renderer:
         if self._hidden("grid.label") or (text_alpha == 0 and bg_alpha == 0 and border_alpha == 0):
             return
         radius = v("grid", "CURRENT_ITEM_LABEL_RADIUS")
+        p.save()
+        if self.style is not None and self.style.name_angle:
+            p.translate(rect.center())
+            p.rotate(-self.style.name_angle)
+            p.translate(-rect.center())
         self._shadow(p, rect, radius, v("grid", "CURRENT_ITEM_LABEL_SHADOW_WIDTH"),
                      v("grid", "CURRENT_ITEM_LABEL_SHADOW"), v("grid", "CURRENT_ITEM_LABEL_SHADOW_X_OFFSET"),
                      v("grid", "CURRENT_ITEM_LABEL_SHADOW_Y_OFFSET"))
@@ -938,6 +1086,7 @@ class Renderer:
         self._text(p, font, inner, item.label, v("grid", "CURRENT_ITEM_LABEL_TEXT"), text_alpha,
                    align=v("grid", "CURRENT_ITEM_LABEL_TEXT_ALIGNMENT", 2), mode="wrap",
                    line_space=v("grid", "CURRENT_ITEM_LABEL_TEXT_LINE_SPACING"))
+        p.restore()
 
     # ================================================================== list
     def list_metrics(self, W: int, H: int, hh: int, fh: int) -> dict:
@@ -1001,12 +1150,17 @@ class Renderer:
         gpl, gpr = v("list", "LIST_DEFAULT_GLYPH_PAD_LEFT"), v("list", "LIST_DEFAULT_GLYPH_PAD_RIGHT")
         text_x = gpl if glyph_alpha_off else (gpl + glyph_px + gpr if glyph_px > 0 else v("font", "FONT_LIST_PAD_LEFT"))
         radius = min(v("list", "LIST_DEFAULT_RADIUS"), m["item_h"] // 2)
+        styled, fit = self.style is not None, bool(v("misc", "CONTENT_SIZE_TO_CONTENT"))
         for slot in range(min(count, len(items) - start)):
             idx = start + slot
             it = items[idx]
             focused = idx == cur
             st = "FOCUS" if focused else "DEFAULT"
             rect = QRectF(x0, y0 + slot * m["panel"], m["width"], m["item_h"])
+            if fit:
+                fw = min(m["width"], text_x + font.width(it.label) + v("font", "FONT_LIST_PAD_RIGHT"))
+                rect.setLeft({1: (W - fw) / 2 + pad_left, 2: W - fw - (max(pad_left, 10) if styled else 0)}.get(align, x0))
+                rect.setWidth(fw)
             el_id = f"list.item.{slot}"
             self._add(Element(el_id, f"List item: {it.label}", "item", rect,
                               h=[KB("misc", "CONTENT_ITEM_HEIGHT")] if v("misc", "CONTENT_ITEM_HEIGHT") > 0 else [],
@@ -1038,14 +1192,24 @@ class Renderer:
                     ipad = v("font", "FONT_LIST_ICON_PAD_TOP") - v("font", "FONT_LIST_ICON_PAD_BOTTOM")
                     gr = QRectF(rect.left() + gpl, rect.top() + (rect.height() - img.height()) / 2 + ipad,
                                 img.width(), img.height())
+                    if styled and self.style.glyph_right:
+                        gr.moveRight(rect.right() - gpl)
                     self._draw_image(p, img, gr, v("list", f"LIST_{st}_GLYPH_ALPHA"),
                                      v("list", f"LIST_{st}_GLYPH_RECOLOUR"),
                                      v("list", f"LIST_{st}_GLYPH_RECOLOUR_ALPHA"))
             tpad = v("font", "FONT_LIST_PAD_TOP") - v("font", "FONT_LIST_PAD_BOTTOM")
             tr_ = QRectF(rect.left() + text_x, rect.top() + tpad, rect.width() - text_x - v("font", "FONT_LIST_PAD_RIGHT"),
                          rect.height())
+            if styled:                                  # muxlaunch.c restyle_list_item()
+                edge = max(v("font", "FONT_LIST_PAD_RIGHT"), 12)
+                if self.style.glyph_right:
+                    tr_.setLeft(rect.left() + (v("font", "FONT_LIST_PAD_RIGHT") if fit else edge))
+                    tr_.setRight(rect.right() - text_x)
+                elif align == 2 and not fit:
+                    tr_.setRight(rect.right() - edge)
             colour_key = "LIST_DISABLED_TEXT" if it.disabled else f"LIST_{st}_TEXT"
-            self._text(p, font, tr_, it.label, v("list", colour_key), v("list", colour_key + "_ALPHA"), align=1)
+            self._text(p, font, tr_, it.label, v("list", colour_key), v("list", colour_key + "_ALPHA"),
+                       align=1 if fit or not styled else align + 1)
 
     def _render_box_art(self, p: QPainter, hh: int, fh: int, W: int, H: int) -> None:
         """Box art placeholder for content items (real art comes from the user's catalogue)."""

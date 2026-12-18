@@ -166,11 +166,12 @@ class MainWindow(QMainWindow):
     # feature id -> what "+ Add" does in the Simple workspace (more come with later updates)
     FEATURE_ADD = {"alternatives": "manage_alternatives", "resolutions": "_add_resolution",
                    "grid": "_add_grid", "carousel": "_add_carousel", "free_layout": "_add_free_layout",
-                   "highlight_zoom": "_add_highlight_zoom"}
+                   "highlight_zoom": "_add_highlight_zoom", "menu_style": "_add_menu_style"}
     # features with an editor of their own: "Edit" in Simple, double-click in the Theme Features panel
     FEATURE_EDIT = {"boot_logo": "edit_splash", "power_images": "_edit_power", "splash_colours": "edit_splash",
-                    "music": "edit_music", "overlay_packs": "edit_overlay_packs", "leds": "edit_leds"}
-    FEATURE_ADD |= FEATURE_EDIT
+                    "music": "edit_music", "overlay_packs": "edit_overlay_packs", "leds": "edit_leds",
+                    "menu_style": "edit_menu_style", "style_tweaks": "edit_menu_style"}
+    FEATURE_ADD = FEATURE_EDIT | FEATURE_ADD
 
     def edit_feature(self, feature_id: str) -> None:
         if self.ctl.project and not self.ctl.busy and feature_id in self.FEATURE_EDIT:
@@ -214,6 +215,20 @@ class MainWindow(QMainWindow):
     def _add_free_layout(self) -> None:
         self.ctl.screen_jump("muxlaunch")
         self.screen_panel.switch("free")
+
+    def _add_menu_style(self) -> None:
+        self.ctl.screen_jump("muxlaunch")
+        self.screen_panel.switch("style")
+
+    def edit_menu_style(self) -> None:
+        """Adjust the main menu style; picks one first when the theme names none."""
+        from ..core.menu_style import named_style
+        from .dialogs.menu_style import StyleDialog
+        self.ctl.screen_jump("muxlaunch")
+        if not named_style(self.ctl.resolver):
+            self.screen_panel.switch("style")
+        if named_style(self.ctl.resolver):
+            StyleDialog(self.ctl, self).exec()
 
     def _add_highlight_zoom(self) -> None:
         from ..core.layout_json import FOCUS_ZOOM_DEFAULT
@@ -332,6 +347,7 @@ class MainWindow(QMainWindow):
         self.d_simple_left = self._dock("Screens and features", self.simple_left, Qt.LeftDockWidgetArea,
                                         "dock_simple_left")
         self.screen_panel = ScreenPanel(self.ctl)
+        self.screen_panel.adjustStyle.connect(self.edit_menu_style)
         self.simple_split = QSplitter(Qt.Vertical)
         self.simple_split.setChildrenCollapsible(False)
         self.simple_split.addWidget(self.screen_panel)

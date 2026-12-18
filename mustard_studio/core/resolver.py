@@ -326,8 +326,20 @@ class ThemeResolver:
         return sorted(out) or ["theme.json"]
 
     def uses_json(self) -> bool:
-        """True when the theme has a theme.json for the resolution in use (like the official MustardOS theme)."""
-        return self.json_file() is not None
+        """True when the theme keeps its scheme in a theme.json (like the official MustardOS theme). A theme.json that
+        only holds menu style adjustments next to INI schemes does not count."""
+        ref = self.json_file()
+        if ref is None:
+            return False
+        if not any(self._scheme_ref("", n) for n in ("global", "default", "muxlaunch")):
+            return True
+        try:
+            root = json.loads(self.view.read(ref).decode("utf-8-sig"))
+        except (ValueError, UnicodeDecodeError):
+            return True
+        mods = root.get("modules") if isinstance(root, dict) else None
+        return not (isinstance(mods, dict) and set(root) == {"modules"}
+                    and all(isinstance(m, dict) and set(m) == {"styles"} for m in mods.values()))
 
     # -------------------------------------------------------------- effective
     def effective(self, module: str) -> dict[tuple[str, str], Effective]:

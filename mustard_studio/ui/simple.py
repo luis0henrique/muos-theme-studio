@@ -12,12 +12,15 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLa
 
 from ..core.constants import module_title
 from ..core.features import GROUPS, PROBLEM, UNUSED, Feature, FeatureState, detect_all, summary
-from ..core.layout_switch import (CAROUSEL, FREE, FREE_SCREENS, GRID, LIST, MODE_HELP, MODE_TITLES, SCOPES,
-                                  counts, current_layout, free_layout, plan_layout)
+from ..core.layout_switch import (CAROUSEL, DEFAULT_STYLE, FREE, FREE_SCREENS, GRID, LIST, MODE_HELP, MODE_TITLES,
+                                  SCOPES, STYLE, STYLE_SCREEN, counts, current_layout, free_layout, menu_style,
+                                  plan_layout, plan_style)
+from ..core.menu_style import STYLES, TITLES
 from ..core.versions import NEWEST
 from . import theme_colours as tc
 from .controller import ProjectController
 from .features_panel import feature_tooltip
+from .style_icons import ICON_SIZE, style_icon
 from .widgets import compact
 
 TONE = {"used": "success", "unused": "muted", "problem": "error"}
@@ -252,6 +255,8 @@ class SimpleSidebar(QWidget):
 class ScreenPanel(QWidget):
     """Right panel: the screen being edited, its Layout switcher and where changes are written."""
 
+    adjustStyle = Signal()
+
     def __init__(self, ctl: ProjectController, parent=None):
         super().__init__(parent)
         self.ctl = ctl
@@ -267,11 +272,10 @@ class ScreenPanel(QWidget):
         self.mode_group = QButtonGroup(self)
         self.mode_group.setExclusive(True)
         self.mode_buttons: dict[str, QPushButton] = {}
-        for mode in (LIST, GRID, CAROUSEL, FREE):
+        for mode in (LIST, GRID, CAROUSEL, FREE, STYLE):
             b = QPushButton(MODE_TITLES[mode])
             b.setProperty("role", "seg")
             b.setCheckable(True)
-            b.setToolTip(MODE_HELP[mode] + (f"\nNeeds MustardOS {NEWEST}." if mode == FREE else ""))
             b.clicked.connect(lambda _c=False, m=mode: self.switch(m))
             self.mode_group.addButton(b)
             self.mode_buttons[mode] = b
@@ -311,6 +315,23 @@ class ScreenPanel(QWidget):
         zoom_row.addStretch(1)
         lay.addLayout(zoom_row)
 
+        style_row = QHBoxLayout()
+        self.styles = QComboBox()
+        self.styles.setIconSize(ICON_SIZE)
+        self.styles.setMaxVisibleItems(12)
+        self.styles.setToolTip("The preview places every item where MustardOS does; the movement between items "
+                               "is only on the device.")
+        for key in STYLES:
+            self.styles.addItem(TITLES[key], key)
+        self._icons_for = None
+        self.styles.activated.connect(lambda _i: self.switch_style(self.styles.currentData()))
+        self.adjust = QPushButton("Adjust\u2026")
+        self.adjust.setToolTip("Size, spacing, tilt, item name and more")
+        self.adjust.clicked.connect(self.adjustStyle)
+        style_row.addWidget(self.styles, 1)
+        style_row.addWidget(self.adjust)
+        lay.addLayout(style_row)
+
         self.notes = _label("", "warning", wrap=True)
         self.notes.setVisible(False)
         lay.addWidget(self.notes)
@@ -338,7 +359,7 @@ class ScreenPanel(QWidget):
         mode = current_layout(r, scr.module) if r is not None else LIST
         free_ok = scr.module in FREE_SCREENS
         for m, b in self.mode_buttons.items():
-            b.setEnabled(enabled and (m != FREE or free_ok))
+            b.setEnabled(enabled and (m not in (FREE, STYLE) or free_ok))
             b.setChecked(m == mode)
         cols, rows = counts(r, scr.module) if r is not None else (0, 0)
         self._set_size(mode, cols, rows)
@@ -347,8 +368,15 @@ class ScreenPanel(QWidget):
                 b.setToolTip("This screen is always a list in MustardOS.")
             elif m == FREE and not free_ok:
                 b.setToolTip("Only the main menu has items that can be placed one by one.")
+            elif m == STYLE and not free_ok:
+                b.setToolTip("Only the main menu has styles.")
             else:
-                b.setToolTip(MODE_HELP[m] + (f"\nNeeds MustardOS {NEWEST}." if m == FREE else ""))
+                b.setToolTip(MODE_HELP[m] + (f"\nNeeds MustardOS {NEWEST}." if m in (FREE, STYLE) else ""))
+        for w in (self.styles, self.adjust):
+            w.setVisible(mode == STYLE)
+        if mode == STYLE:
+            self._fill_icons()
+            self.styles.setCurrentIndex(self.styles.findData(menu_style(r, scr.module)))
         src = free_layout(r, scr.module) if r is not None and mode == FREE else None
         for w in (self.zoom_label, self.zoom):
             w.setVisible(src is not None)
@@ -366,6 +394,14 @@ class ScreenPanel(QWidget):
             alt_item.setEnabled(bool(r and r.alternative))
         self.scope.blockSignals(False)
         self._show_target()
+
+    def _fill_icons(self) -> None:
+        pal = self.palette()
+        text, accent = pal.text().color(), tc.colour("accent")
+        if self._icons_for != (text.rgb(), accent.rgb()):
+            self._icons_for = (text.rgb(), accent.rgb())
+            for i in range(self.styles.count()):
+                self.styles.setItemIcon(i, style_icon(self.styles.itemData(i), text, accent))
 
     def _set_size(self, mode: str, cols: int, rows: int) -> None:
         grid, car = mode == GRID, mode == CAROUSEL
@@ -389,8 +425,10 @@ class ScreenPanel(QWidget):
             return
         from ..core.json_document import split_target
         from ..core.layout_switch import layout_target
-        t, _note = layout_target(r, self.ctl.nav.screen.module, "COLUMN_COUNT",
-                                 "screen" if self.ctl.policy.scope in ("", "source") else self.ctl.policy.scope)
+        named = current_layout(r, self.ctl.nav.screen.module) == STYLE
+        t, _note = layout_target(r, self.ctl.nav.screen.module, "MENU_STYLE_NAME" if named else "COLUMN_COUNT",
+                                 "screen" if self.ctl.policy.scope in ("", "source") else self.ctl.policy.scope,
+                                 "misc" if named else "grid")
         shown = "every theme.json" if t.startswith("*") else split_target(t)[0] + \
             (" (this screen's section)" if "#modules/" in t else "")
         self.scope.setToolTip(f"Where edits are saved.\nLayout: {shown}")
@@ -403,20 +441,30 @@ class ScreenPanel(QWidget):
     def switch(self, mode: str, cols: int | None = None, rows: int | None = None) -> bool:
         r = self.ctl.resolver
         scr = self.ctl.nav.screen
+        if mode == STYLE:
+            return self.switch_style(menu_style(r, STYLE_SCREEN) or DEFAULT_STYLE) if r is not None else False
         if r is None or (mode == FREE and scr.module not in FREE_SCREENS):
             return False
         items = [it.glyph for it in scr.items if it.glyph]
         plan = plan_layout(r, scr.module, mode, cols, rows, self.ctl.policy.scope, items=items)
+        what = f"{MODE_TITLES[mode]} {cols}×{rows}" if mode == GRID and cols else MODE_TITLES[mode]
+        return self._apply(plan, scr.module, what, MODE_TITLES[mode].lower())
+
+    def switch_style(self, style: str) -> bool:
+        r = self.ctl.resolver
+        if r is None or self.ctl.nav.screen.module != STYLE_SCREEN:
+            return False
+        return self._apply(plan_style(r, style, self.ctl.policy.scope), STYLE_SCREEN, TITLES[style], TITLES[style])
+
+    def _apply(self, plan, module: str, what: str, shown: str) -> bool:
         self.notes.setText("\n".join(plan.notes))
         self.notes.setVisible(bool(plan.notes))
         if plan.empty:
             self.refresh()
             return False
-        what = f"{MODE_TITLES[mode]} {cols}×{rows}" if mode == GRID and cols else MODE_TITLES[mode]
-        done = self.ctl.apply_layout_plan(plan, f"Show {module_title(scr.module)} as {what}")
+        done = self.ctl.apply_layout_plan(plan, f"Show {module_title(module)} as {what}")
         if done:
-            self.ctl.message.emit(f"{module_title(scr.module)} now shows as {MODE_TITLES[mode].lower()} · "
-                                  f"changed {', '.join(plan.files)}")
+            self.ctl.message.emit(f"{module_title(module)} now shows as {shown} · changed {', '.join(plan.files)}")
         return done
 
     def _size_edited(self) -> None:

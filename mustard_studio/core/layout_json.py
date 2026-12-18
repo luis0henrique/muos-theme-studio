@@ -17,6 +17,7 @@ Edits use the scheme write path (ThemeProject.scheme_set) with section ``layout`
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 
 SECTION = "layout"
@@ -24,11 +25,8 @@ NEWEST = "2612"
 FOCUS_ZOOM_DEFAULT = 110
 ANIMATION_TIME_DEFAULT = 200
 
-# per-entry keys the editor draws; the rest are kept in the file and listed as "not shown in the preview"
-PREVIEWED = {"x", "y", "w", "h", "radius", "radius_pct", "glyph", "opacity", "angle", "label", "border", "shadow", "art",
-             "mascot", "mascot_scale", "mascot_side", "mascot_offset", "mascot_nudge"}
-NOT_PREVIEWED = {"rotate_x", "rotate_y", "depth", "perspective", "reflect", "slant", "text", "text_size", "text_x",
-                 "text_y", "text_angle", "text_bg", "label_width", "label_gap", "mascot_bounce", "motion"}
+# keys that only affect movement: kept in the file and listed as "not shown in the preview"
+NOT_PREVIEWED = {"mascot_bounce", "motion"}
 
 
 def is_layout_section(section: str) -> bool:
@@ -127,9 +125,26 @@ class LayoutEntry:
     border: bool = True
     shadow: bool = True
     art: str = ""                  # cover | native | "" (image/menu/<screen>/<item>.png, cell_art.c)
-    three_d: bool = False          # rotate_x / rotate_y / depth / perspective: not drawn by the editor
+    rotate_x: int = 0              # degrees, with depth/perspective in pixels (lv_draw_sdl_layer.c)
+    rotate_y: int = 0
+    depth: int = 0
+    perspective: int = 0
+    reflect: int = 0               # 0-255: strength of the mirror image below the cell
+    slant: int = 0                 # pixels a picture cell leans ("art": "cover" only)
+    text: str = ""                 # across | upwards: the full name written over the highlighted picture
+    text_size: int = 100
+    text_x: int = 0
+    text_y: int = 0
+    text_angle: int = 0
+    text_bg: int = 120
+    label_width: int = 0
+    label_gap: int = 0
     unsupported: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
+
+    @property
+    def three_d(self) -> bool:
+        return bool(self.rotate_x or self.rotate_y or self.depth or self.reflect)
 
 
 def _int(obj: dict, key: str, fallback: int) -> int:
@@ -188,10 +203,27 @@ def resolve_entry(entry: dict, root: dict, cell_w: int, cell_h: int, cell_radius
         out.radius = min(out.w, out.h) // 2 * min(pct, 100) // 100
     out.border = _flag(entry, root, "border")
     out.shadow = _flag(entry, root, "shadow")
-    out.three_d = any(_int(entry, k, 0) for k in ("rotate_x", "rotate_y", "depth")) or \
-        bool(_int(entry, "perspective", _int(root, "perspective", 0)))
+
+    def own(key: str, fallback: int) -> int:             # entry, then the whole layout, then the default
+        return _int(entry, key, _int(root, key, fallback))
+    out.rotate_x, out.rotate_y, out.depth = (_int(entry, k, 0) for k in ("rotate_x", "rotate_y", "depth"))
+    out.perspective = max(0, own("perspective", 0))
+    out.reflect = max(0, min(255, own("reflect", 0)))
+    out.slant, out.text_size = own("slant", 0), own("text_size", 100)
+    text = entry.get("text", root.get("text"))
+    out.text = text if text in ("across", "upwards") else ""
+    up = out.text == "upwards"
+    rise = round(90 - math.degrees(math.atan2(out.slant, out.h))) if up else 0
+    out.text_x, out.text_y = own("text_x", 0), own("text_y", out.h // 2 if up else out.h * 86 // 100)
+    out.text_angle, out.text_bg = own("text_angle", rise), max(0, min(255, own("text_bg", 120)))
+    out.label_width, out.label_gap = own("label_width", out.w * 7 // 4), own("label_gap", out.h // 12)
     out.unsupported = sorted(k for k in set(entry) | set(root) if k in NOT_PREVIEWED)
     return out
+
+
+def full_names(layout: LayoutSource | None) -> bool:
+    """grid_layout_full_names(): cells carry the full item names and the current item label is hidden."""
+    return layout is not None and layout.data.get("text") in ("across", "upwards", "none")
 
 
 @dataclass

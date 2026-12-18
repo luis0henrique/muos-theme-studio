@@ -146,8 +146,8 @@ class ResolutionCompareDialog(QDialog):
             views.addWidget(v, 1)
         lay.addLayout(views, 1)
         nav = QHBoxLayout()
-        for text, fn in (("◀", lambda: ctl.nav.move(-1)), ("▲", lambda: ctl.nav.move(-1)),
-                         ("▼", lambda: ctl.nav.move(1)), ("▶", lambda: ctl.nav.move(1)),
+        for text, fn in (("◀", lambda: ctl.move_focus(-1, 0)), ("▲", lambda: ctl.move_focus(0, -1)),
+                         ("▼", lambda: ctl.move_focus(0, 1)), ("▶", lambda: ctl.move_focus(1, 0)),
                          ("A  open", ctl.nav.activate), ("B  back", ctl.nav.back)):
             b = QPushButton(text)
             b.clicked.connect(lambda _c=False, f=fn: (f(), ctl.previewChanged.emit(), self._update()))

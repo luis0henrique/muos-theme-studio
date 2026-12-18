@@ -51,7 +51,7 @@
 - ✅ Simple workspace (default for new users; Simple / Advanced in the toolbar and View menu, remembered,
   each with its own panel layout): Screens list and the feature list on the left with collapsible
   sections and "+ Add" where an action exists; Screen panel on the right with the Layout switcher
-  (List / Grid / Carousel in one click, columns/rows or items shown; Free for the main menu)
+  (List / Grid / Carousel in one click, columns/rows or items shown; Free and Style for the main menu)
   and "Changes apply to" (where it is set now / this screen / all screens / whole theme / this alternative);
   Properties Inspector below. Each switch is one undo step and the status bar names the changed file.
 
@@ -66,9 +66,21 @@
   formatting of the file is kept
 - ✅ Highlight zoom (`focus_zoom`) in the Screen panel; shown in Preview mode; sets `CELL_ANIMATION_TIME` to 200
   when it is 0 so the zoom animates on the device
-- 🟡 3-D tilt, slant and text modes are kept in the file but not drawn (listed in the item's tooltip)
+- ✅ 3-D tilt, reflection, slant and text modes are drawn; `motion` and the mascot bounce are kept in the file
+  but not animated (listed in the item's tooltip)
 - 🟡 Card art (`"art": "cover" / "native"`, `image/menu/<screen>/`) and mascots are drawn (mascot: first frame,
   without bounce or walking); their pictures can be imported and replaced, their layout keys are edited as text
+
+## Menu styles (0.12, MustardOS 2612)
+- ✅ Layout switcher **Style** (main menu): all 23 built-in styles, each with a small picture. One undo step; only
+  `MENU_STYLE_NAME` is written and the theme's own layout stays in the files. Any other mode removes the name again
+- ✅ Preview computes every style with the frontend's formulas, including item names, page dots, tilt and reflection
+- ✅ **Adjust…**: only what the style uses (size, spacing, tilt, item name, outer items, movement, mascot), with a live
+  preview. Saved in `theme.json` `modules.muxlaunch.styles.<style>`; values at their default are not written and
+  per-item values already in the file are kept. Also sets whether users may pick their own style (`MENU_STYLE`)
+- ✅ Preview mode and Compare Resolutions move through each style like the D-pad does
+- 🟡 Movement between items is only on the device
+- ❌ Moving single items of a style by hand (use **Free** for that)
 
 ## Boot screens, music, overlays and LEDs (0.12)
 Opened with **Edit** / **+ Add** in Theme features, a double-click in the Theme Features panel, or the Tools menu.

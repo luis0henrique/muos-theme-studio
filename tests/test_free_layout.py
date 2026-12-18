@@ -8,7 +8,7 @@ from conftest import TEMPLATE, make_theme
 from PySide6.QtCore import QRectF
 
 from mustard_studio.core import layout_json
-from mustard_studio.core.layout_switch import FREE, GRID, LIST, current_layout, plan_layout
+from mustard_studio.core.layout_switch import FREE, GRID, LIST, STYLE, current_layout, plan_layout
 from mustard_studio.core.project import ThemeProject
 from mustard_studio.core.resolver import ThemeResolver
 
@@ -152,7 +152,7 @@ def test_official_theme_layout_in_theme_json(qapp, tmp_path):
     shutil.copytree(OFFICIAL, tmp_path / "M")
     p = ThemeProject.open(tmp_path / "M")
     r = ThemeResolver(p, 720, 720)
-    assert current_layout(r, "muxlaunch") == GRID
+    assert current_layout(r, "muxlaunch") == STYLE             # it names the Grid menu style
     plan = plan_layout(r, "muxlaunch", FREE, items=LAUNCH)
     assert list(plan.new_files) == ["720x720/layout/muxlaunch.json"]
     plan.apply(p)

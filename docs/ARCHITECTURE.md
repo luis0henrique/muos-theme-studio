@@ -12,8 +12,9 @@ mustard_studio/
     json_document.py   lossless theme.json editing; scheme key <-> JSON path; "<file>#modules/<screen>" targets
     versions.py        version.txt targets and features that need MustardOS 2612
     features.py        feature catalogue: every theme capability, detection, status (used / not used / problem)
-    layout_switch.py   list / grid / carousel / free per screen ([grid] counts, frontend grid.c rules) + "Changes apply to"
+    layout_switch.py   list / grid / carousel / free / style per screen ([grid] counts, frontend grid.c rules) + "Changes apply to"
     layout_json.py     free layouts (layout/<screen>.json): lookup, per-item values, writes via section "layout/..."
+    menu_style.py      main menu styles: geometry (port of the frontend's style code), adjustments, D-pad navigation
     extras.py          boot/power splash, LED colours, music, in-game overlay packs, theme languages
     assets.py          asset roles, naming conventions, classification, conversion, image ops
     validation.py      ValidationReport + safe automatic fixes
@@ -39,6 +40,7 @@ mustard_studio/
     scheme_editor.py / raw_editor.py / explorer.py / asset_library.py / validation_panel.py /
     features_panel.py
     simple.py          Simple workspace: Screens + Theme features sidebar, Screen panel (layout switcher, scope)
+    style_icons.py     small pictures of the menu styles, drawn from core.menu_style
     media.py           first frame of a video wallpaper, music player (QtMultimedia)
     tasks.py           TaskManager (QThreadPool) + status-bar progress widget; exclusive lock, cancel
     icons.py           central icon registry (action objectName → Tabler SVG), recoloured per UI theme
@@ -48,7 +50,7 @@ mustard_studio/
     colour_editor.py   Colour Editor dock panel and bulk-replace confirmation
     dialogs/           new project, import, image tools, export, metadata, alternatives, tools, compare,
                        resolutions (Manage / New Resolution / creation summary), extras (boot screens, LEDs,
-                       music, in-game overlays)
+                       music, in-game overlays), menu_style (Adjust)
     main_window.py     menus, toolbars, docks, lifecycle, recovery/autosave
 ```
 

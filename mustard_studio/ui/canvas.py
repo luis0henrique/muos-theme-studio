@@ -78,6 +78,7 @@ class PreviewCanvas(QWidget):
         finally:
             p.end()
         self.image = img
+        self.ctl.menu_style = res.style
         self.ctl.set_elements(res.elements)
         self._notes = res.notes
         self._dirty = False
@@ -715,33 +716,20 @@ class PreviewCanvas(QWidget):
 
     def _preview_key(self, key) -> None:
         nav = self.ctl.nav
-        r = self.ctl.resolver
-        if r is None:
+        if self.ctl.resolver is None:
             return
-        cols = r.value(self.ctl.module, "grid", "COLUMN_COUNT", 0)
-        rows = r.value(self.ctl.module, "grid", "ROW_COUNT", 0)
-        grid = any(e.kind == "cell" for e in self.ctl.elements)
-        carousel = grid and (rows == 1 or cols == 1) and max(cols, rows) > 2 and max(cols, rows) % 2 == 1
+        steps = {Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1), Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0)}
         if key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_A):
             nav.activate()
         elif key in (Qt.Key_Escape, Qt.Key_Backspace, Qt.Key_B):
             nav.back()
         elif key in (Qt.Key_Space, Qt.Key_M):
             nav.toggle_help()
-        elif key == Qt.Key_Up:
-            nav.move(-(cols if grid and not carousel else 1) if not (carousel and rows == 1) else 0)
-        elif key == Qt.Key_Down:
-            nav.move((cols if grid and not carousel else 1) if not (carousel and rows == 1) else 0)
-        elif key == Qt.Key_Left:
-            nav.move(-1 if grid or nav.overlay else -max(1, self._page()))
-        elif key == Qt.Key_Right:
-            nav.move(1 if grid or nav.overlay else max(1, self._page()))
+        elif key in steps:
+            self.ctl.move_focus(*steps[key])
         else:
             return
         self.ctl.previewChanged.emit()
-
-    def _page(self) -> int:
-        return sum(1 for e in self.ctl.elements if e.kind == "item")
 
     # ------------------------------------------------------------ drag & drop
     def dragEnterEvent(self, e) -> None:  # noqa: N802

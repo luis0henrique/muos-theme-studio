@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from conftest import make_theme
 
-from mustard_studio.core.layout_switch import (CAROUSEL, FREE, GRID, LIST, current_layout, mode_of, plan_layout,
+from mustard_studio.core.layout_switch import (CAROUSEL, FREE, GRID, LIST, STYLE, current_layout, mode_of, plan_layout,
                                                scope_policy)
 from mustard_studio.core.project import ThemeProject
 from mustard_studio.core.resolver import ThemeResolver
@@ -14,8 +14,7 @@ OFFICIAL = Path(__file__).resolve().parent / "fixtures" / "mustardos_official"
 
 
 def apply(p, plan):
-    for target, sec, key, val in plan.changes:
-        p.scheme_set(target, sec, key, val)
+    plan.apply(p)
 
 
 @pytest.mark.parametrize("cols,rows,mode", [(0, 2, LIST), (4, 0, LIST), (4, 2, GRID), (5, 1, CAROUSEL),
@@ -46,7 +45,7 @@ def test_json_theme_writes_the_screen_section(tmp_path):
     p = ThemeProject.open(tmp_path / "M")
     r = ThemeResolver(p, 720, 720)
     assert scope_policy(r, "screen") == "json-screen"
-    assert current_layout(r, "muxlaunch") == GRID
+    assert current_layout(r, "muxlaunch") == STYLE             # it names the Grid menu style
     plan = plan_layout(r, "muxlaunch", CAROUSEL)
     assert {t for t, *_ in plan.changes} == {"720x720/theme.json#modules/muxlaunch"}
     apply(p, plan)
