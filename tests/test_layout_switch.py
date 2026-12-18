@@ -74,13 +74,12 @@ def test_a_hiding_layer_receives_the_write(tmp_path):
     assert current_layout(ThemeResolver(p, 640, 480), "muxlaunch") == LIST
 
 
-def test_carousel_count_is_odd_and_free_layout_is_reported(tmp_path):
+def test_carousel_count_is_odd_and_a_free_layout_needs_a_grid(tmp_path):
     p = ThemeProject.open(make_theme(tmp_path / "t", {"scheme/muxlaunch.ini": "[grid]\nCOLUMN_COUNT = 0\n",
-                                                      "layout/muxlaunch.json": "{}"}))
+                                                      "layout/muxlaunch.json": '{"mode": "items"}'}))
     r = ThemeResolver(p, 640, 480)
-    assert current_layout(r, "muxlaunch") == FREE
+    assert current_layout(r, "muxlaunch") == LIST          # the frontend reads layouts only for grids
     plan = plan_layout(r, "muxlaunch", CAROUSEL, 4)
     assert ("scheme/muxlaunch.ini", "grid", "COLUMN_COUNT", "5") in plan.changes
-    assert any("layout/muxlaunch.json" in n for n in plan.notes)
-    with pytest.raises(ValueError):
-        plan_layout(r, "muxlaunch", FREE)
+    apply(p, plan)
+    assert current_layout(ThemeResolver(p, 640, 480), "muxlaunch") == FREE

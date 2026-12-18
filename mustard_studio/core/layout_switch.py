@@ -6,7 +6,8 @@ screen's effective scheme (frontend grid.c):
 * list      a count is 0
 * grid      both counts > 0
 * carousel  a grid with one row or one column whose longer side is odd and > 2 (is_carousel_grid_mode)
-* free      a layout/<screen>.json places cells individually (MustardOS 2612; see core.features)
+* free      a grid whose cells a free layout places one by one (layout/<screen>.json, MustardOS 2612;
+            core.layout_json). Only the main menu has named items to place.
 
 plan_layout() returns the scheme writes for one switch; the caller applies them as one undo step.
 Writes go to the file chosen by "Changes apply to" (a scope); when a later layer would hide that file's
@@ -23,9 +24,10 @@ MODE_HELP = {
     LIST: "One item per row, the classic MustardOS look.",
     GRID: "Items in columns and rows, usually with pictures.",
     CAROUSEL: "One row that scrolls around the highlighted item, which stays in the middle.",
-    FREE: "Each item placed and sized by hand (layout/<screen>.json). Coming in a later update.",
+    FREE: "Each item placed and sized by hand: drag the items in the preview.",
 }
 DEFAULT_GRID = (4, 2)
+FREE_SCREENS = {"muxlaunch"}          # items are keyed by name; other grid screens have no named items
 
 # "Changes apply to" choices: (scope id, plain-language label)
 SCOPES = [
@@ -42,11 +44,33 @@ class LayoutPlan:
     mode: str
     changes: list[tuple[str, str, str, str]] = field(default_factory=list)   # (target, section, key, value)
     notes: list[str] = field(default_factory=list)
+    new_files: dict[str, str] = field(default_factory=dict)              # rel -> text (a new free layout)
+    delete_files: list[str] = field(default_factory=list)                # free layout files to remove
+    remove_json: list[tuple[str, list[str]]] = field(default_factory=list)   # (theme.json, path) to remove
 
     @property
     def files(self) -> list[str]:
         from .json_document import split_target
-        return sorted({split_target(t)[0] if not t.startswith("*") else "every theme.json" for t, *_ in self.changes})
+        out = {split_target(t)[0] if not t.startswith("*") else "every theme.json" for t, *_ in self.changes}
+        out |= set(self.new_files) | set(self.delete_files) | {rel for rel, _p in self.remove_json}
+        return sorted(out)
+
+    @property
+    def empty(self) -> bool:
+        return not (self.changes or self.new_files or self.delete_files or self.remove_json)
+
+    def apply(self, project) -> None:
+        for rel, text in self.new_files.items():
+            project.write_bytes(rel, text.encode("utf-8"))
+        for rel in self.delete_files:
+            if project.exists(rel):
+                project.delete(rel)
+        for rel, path in self.remove_json:
+            doc = project._json_doc(rel)
+            if doc.remove(path):
+                project.write_bytes(rel, doc.to_bytes())
+        for target, sec, key, val in self.changes:
+            project.scheme_set(target, sec, key, val)
 
 
 def scope_policy(resolver, scope: str) -> str:
@@ -75,19 +99,66 @@ def mode_of(cols: int, rows: int) -> str:
     return CAROUSEL if (rows == 1 or cols == 1) and n > 2 and n % 2 == 1 else GRID
 
 
+def free_layout(resolver, module: str):
+    """The free layout in use (core.layout_json.LayoutSource), or None. Used only while the screen is a grid."""
+    from .layout_json import find_layout
+    cols, rows = counts(resolver, module)
+    base = mode_of(cols, rows)
+    if base == LIST:
+        return None
+    src = find_layout(resolver, module)
+    if src is None or src.mode not in ("items", "slots") or (src.mode == "slots" and base != CAROUSEL):
+        return None
+    return src
+
+
 def free_layout_file(resolver, module: str) -> str | None:
-    base = f"alternate/{resolver.alternative}/" if resolver.alternative else None
-    for prefix in ([base + resolver.dim_prefix, base] if base else []) + [resolver.dim_prefix, ""]:
-        hit = resolver.view.find(f"{prefix}layout/{module}.json")
-        if hit:
-            return hit
-    return None
+    from .layout_json import find_layout
+    src = find_layout(resolver, module)
+    return src.ref if src else None
 
 
 def current_layout(resolver, module: str) -> str:
-    if free_layout_file(resolver, module):
+    if free_layout(resolver, module) is not None:
         return FREE
     return mode_of(*counts(resolver, module))
+
+
+def grid_cells(resolver, module: str, names: list[str], cols: int, rows: int) -> dict[str, tuple[int, int, int, int]]:
+    """Cell rectangles relative to the grid panel, the way the preview lays out a grid (first page)."""
+    def v(key, default=0):
+        return int(resolver.value(module, "grid", key, default) or 0)
+    cw, rh, cpad, rpad = v("COLUMN_WIDTH"), v("ROW_HEIGHT"), v("COLUMN_PADDING"), v("ROW_PADDING")
+    w, h = v("CELL_WIDTH"), v("CELL_HEIGHT")
+    calign, ralign = v("CELL_COLUMN_ALIGN", 1), v("CELL_ROW_ALIGN", 1)
+    out = {}
+    for k, name in enumerate(names[:cols * rows]):
+        col, row = k % cols, k // cols
+        x = col * (cw + cpad) + {0: 0, 2: cw - w}.get(calign, (cw - w) // 2)
+        y = row * (rh + rpad) + {0: 0, 2: rh - h}.get(ralign, (rh - h) // 2)
+        out[name] = (x, y, w, h)
+    return out
+
+
+def candidates_in_use(resolver, module: str) -> list[str]:
+    from .layout_json import candidates
+    return [ref for rel in candidates(resolver, module) if (ref := resolver.view.find(rel))]
+
+
+def _remove_free(resolver, module: str, plan: "LayoutPlan") -> None:
+    """Take the free layout away so the chosen arrangement shows on the device."""
+    from .layout_json import find_layout
+    src = find_layout(resolver, module)
+    if src is None:
+        return
+    if not src.editable:
+        plan.notes.append(f"{src.ref} places the items itself and cannot be changed here.")
+    elif src.module:
+        plan.remove_json.append((src.ref, ["modules", module, "layout"]))
+    else:
+        plan.delete_files.append(src.ref)
+    if len(candidates_in_use(resolver, module)) > 1:
+        plan.notes.append("Another free layout file for this screen remains; it is used once this one is gone.")
 
 
 def layout_target(resolver, module: str, key: str, scope: str) -> tuple[str, str]:
@@ -102,13 +173,13 @@ def layout_target(resolver, module: str, key: str, scope: str) -> tuple[str, str
 
 
 def plan_layout(resolver, module: str, mode: str, cols: int | None = None, rows: int | None = None,
-                scope: str = "screen") -> LayoutPlan:
+                scope: str = "screen", items: list[str] | None = None) -> LayoutPlan:
     """The writes that make `module` show as `mode`. A layout is a per-screen choice, so "where it is set
     now" means this screen here (otherwise a shared default.ini would switch every screen)."""
     scope = "screen" if scope in ("", "source") else scope
-    if mode == FREE:
-        raise ValueError("free layouts are edited in a later version")
     cur_cols, cur_rows = counts(resolver, module)
+    if mode == FREE:
+        return _plan_free(resolver, module, items or [], scope)
     if mode == LIST:
         want = {"COLUMN_COUNT": 0}
     elif mode == GRID:
@@ -133,7 +204,30 @@ def plan_layout(resolver, module: str, mode: str, cols: int | None = None, rows:
         plan.changes.append((target, "grid", key, str(value)))
         if note:
             plan.notes.append(note)
-    if free_layout_file(resolver, module):
-        plan.notes.append(f"{free_layout_file(resolver, module)} places the items itself; remove it to see this "
-                          "layout on the device.")
+    if mode != LIST and free_layout(resolver, module) is not None:
+        _remove_free(resolver, module, plan)
+    return plan
+
+
+def _plan_free(resolver, module: str, items: list[str], scope: str) -> LayoutPlan:
+    """Free: keep (or make) a grid, then write layout/<screen>.json with every item where it is now."""
+    from .layout_json import default_target, new_layout_text
+    plan = LayoutPlan(FREE)
+    if module not in FREE_SCREENS:
+        raise ValueError("only the main menu has named items to place")
+    if free_layout(resolver, module) is not None:
+        return plan
+    cols, rows = counts(resolver, module)
+    if mode_of(cols, rows) != GRID or cols * rows < len(items):
+        cols, rows = (cols, rows) if mode_of(cols, rows) == GRID else DEFAULT_GRID
+        while cols * rows < len(items):
+            rows += 1
+        sub = plan_layout(resolver, module, GRID, cols, rows, scope)
+        plan.changes += sub.changes
+        plan.notes += sub.notes
+    from .layout_json import find_layout
+    existing = find_layout(resolver, module)
+    if existing is not None and existing.mode == "items":
+        return plan                        # a layout file is already there; the grid switch above activates it
+    plan.new_files[default_target(resolver, module)] = new_layout_text(grid_cells(resolver, module, items, cols, rows))
     return plan

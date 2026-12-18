@@ -420,9 +420,10 @@ class PreviewCanvas(QWidget):
         base = {}
         for b in el.x + el.y + el.w + el.h:
             e = eff.get(b.ident)
-            base[b.ident] = e.value if e and isinstance(e.value, (int, float)) else 0
+            base[b.ident] = (b.base or 0) if b.target else e.value if e and isinstance(e.value, (int, float)) else 0
         self._drag = {"el": el, "start": pos, "rect": QRectF(el.rect), "handle": handle, "base": base,
-                      "targets": {b.ident: self.ctl.target_for(*b.ident) for b in el.x + el.y + el.w + el.h}}
+                      "targets": {b.ident: b.target or self.ctl.target_for(*b.ident)
+                                  for b in el.x + el.y + el.w + el.h}}
         self.ctl.begin_live()
 
     def mouseMoveEvent(self, e: QMouseEvent) -> None:  # noqa: N802
@@ -574,8 +575,12 @@ class PreviewCanvas(QWidget):
         if r is None:
             return False
         eff = r.effective(self.ctl.module)
-        base = base or {b.ident: (eff[b.ident].value if b.ident in eff else 0) for b in el.x + el.y + el.w + el.h}
-        targets = targets or {b.ident: self.ctl.target_for(*b.ident) for b in el.x + el.y + el.w + el.h}
+        binds = el.x + el.y + el.w + el.h
+        base = base or {b.ident: (b.base if b.target else eff[b.ident].value if b.ident in eff else 0)
+                        for b in binds}
+        targets = targets or {b.ident: b.target or self.ctl.target_for(*b.ident) for b in binds}
+        current = {b.ident: str(int(b.base)) if b.target and b.base is not None else
+                   str(eff[b.ident].raw) if b.ident in eff else "" for b in binds}
         deltas = {"x": new.left() - old.left(), "y": new.top() - old.top(),
                   "w": new.width() - old.width(), "h": new.height() - old.height()}
         if el.kind == "footer":
@@ -593,8 +598,9 @@ class PreviewCanvas(QWidget):
                 if role in ("w", "h"):
                     newv = max(0 if role == "h" and el.kind in ("header", "footer") else 1, newv)
                 changes[b.ident] = newv
+        fixed = {b.ident for b in binds if b.target}      # free layout: compare with the drag start, not the file
         rows = [(targets[k], k[0], k[1], str(v)) for k, v in changes.items()
-                if str(v) != str(eff[k].raw if k in eff else "")]
+                if str(v) != current.get(k, "") or (live and k in fixed)]
         if not rows:
             return False
         if live:

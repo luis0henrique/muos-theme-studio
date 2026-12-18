@@ -51,9 +51,23 @@
 - ✅ Simple workspace (default for new users; Simple / Advanced in the toolbar and View menu, remembered,
   each with its own panel layout): Screens list and the feature list on the left with collapsible
   sections and "+ Add" where an action exists; Screen panel on the right with the Layout switcher
-  (List / Grid / Carousel in one click, columns/rows or items shown; Free shown as 2612, not yet editable)
+  (List / Grid / Carousel in one click, columns/rows or items shown; Free for the main menu)
   and "Changes apply to" (where it is set now / this screen / all screens / whole theme / this alternative);
   Properties Inspector below. Each switch is one undo step and the status bar names the changed file.
+
+## Free layouts and highlight zoom (0.12, MustardOS 2612)
+- ✅ `layout/<screen>.json` read in the frontend's order (alternative base and resolution folder first,
+  then `theme.json` `modules.<screen>.layout`); invalid files are skipped like on the device
+- ✅ Preview places each item at its own position and size, with radius / radius_pct, glyph size, opacity,
+  angle, label below / beside / none, border and shadow switches; `slots` layouts in carousel mode
+- ✅ Layout switcher **Free** (main menu): writes `<res>/layout/muxlaunch.json` from the current grid, so every
+  item stays where it was; List / Grid / Carousel remove the file again (one undo step each)
+- ✅ Drag or resize one item in the preview or type X/Y/W/H in the inspector; only that item's entry changes,
+  formatting of the file is kept
+- ✅ Highlight zoom (`focus_zoom`) in the Screen panel; shown in Preview mode; sets `CELL_ANIMATION_TIME` to 200
+  when it is 0 so the zoom animates on the device
+- 🟡 3-D tilt, slant, text modes, cover art and mascot keys are kept in the file but not drawn (listed in the
+  item's tooltip)
 
 ## Assets
 - ✅ Asset library with thumbnails, categories, resolution filter, metadata (real format detection)

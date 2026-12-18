@@ -11,6 +11,8 @@ class KeyBinding:
     section: str
     key: str
     factor: float = 1.0       # new = old + factor * delta (rounded)
+    target: str = ""          # fixed write target (free layout values); "" = the scheme write policy
+    base: float | None = None # current value when it is not a scheme value (free layout)
 
     @property
     def ident(self) -> tuple[str, str]:

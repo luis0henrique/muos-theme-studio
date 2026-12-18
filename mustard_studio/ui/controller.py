@@ -200,6 +200,7 @@ class ProjectController(QObject):
     def set_mode(self, mode: str) -> None:
         if mode != self.mode:
             self.mode = mode
+            self.render_options.preview = mode == "preview"
             if mode == "preview":
                 self.select(None)
             self.modeChanged.emit(mode)
@@ -269,6 +270,20 @@ class ProjectController(QObject):
         if done and shadowed:
             self.shadowedWrite.emit(shadowed)
         return done
+
+    def apply_layout_plan(self, plan, text: str) -> bool:
+        """A Layout switcher change (core.layout_switch.LayoutPlan) as one undo step."""
+        if not self.project or plan.empty:
+            return False
+        from ..core.json_document import split_target
+        plan.changes = self._expand(plan.changes)
+        paths = sorted({split_target(c[0])[0] for c in plan.changes} | set(plan.new_files) | set(plan.delete_files)
+                       | {rel for rel, _p in plan.remove_json})
+        try:
+            return self._record(self.project, text, paths, lambda: plan.apply(self.project))
+        except ValueError as exc:
+            self.message.emit(f"'{text}' was not applied: {exc}")
+            return False
 
     def find_shadowed(self, changes) -> list[ShadowedWrite]:
         r = self.resolver

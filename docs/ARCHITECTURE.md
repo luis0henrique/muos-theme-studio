@@ -12,7 +12,8 @@ mustard_studio/
     json_document.py   lossless theme.json editing; scheme key <-> JSON path; "<file>#modules/<screen>" targets
     versions.py        version.txt targets and features that need MustardOS 2612
     features.py        feature catalogue: every theme capability, detection, status (used / not used / problem)
-    layout_switch.py   list / grid / carousel per screen ([grid] counts, frontend grid.c rules) + "Changes apply to"
+    layout_switch.py   list / grid / carousel / free per screen ([grid] counts, frontend grid.c rules) + "Changes apply to"
+    layout_json.py     free layouts (layout/<screen>.json): lookup, per-item values, writes via section "layout/..."
     assets.py          asset roles, naming conventions, classification, conversion, image ops
     validation.py      ValidationReport + safe automatic fixes
     export.py          export + archive verification

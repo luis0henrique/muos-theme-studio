@@ -164,7 +164,8 @@ class MainWindow(QMainWindow):
 
     # feature id -> what "+ Add" does in the Simple workspace (more come with later updates)
     FEATURE_ADD = {"alternatives": "manage_alternatives", "resolutions": "_add_resolution",
-                   "grid": "_add_grid", "carousel": "_add_carousel"}
+                   "grid": "_add_grid", "carousel": "_add_carousel", "free_layout": "_add_free_layout",
+                   "highlight_zoom": "_add_highlight_zoom"}
 
     def add_feature(self, feature_id: str) -> None:
         slot = self.FEATURE_ADD.get(feature_id)
@@ -181,6 +182,16 @@ class MainWindow(QMainWindow):
     def _add_carousel(self) -> None:
         self.ctl.screen_jump("muxlaunch")
         self.screen_panel.switch("carousel")
+
+    def _add_free_layout(self) -> None:
+        self.ctl.screen_jump("muxlaunch")
+        self.screen_panel.switch("free")
+
+    def _add_highlight_zoom(self) -> None:
+        from ..core.layout_json import FOCUS_ZOOM_DEFAULT
+        self._add_free_layout()
+        self.screen_panel.refresh()
+        self.screen_panel.zoom.setValue(FOCUS_ZOOM_DEFAULT)
 
     # -------------------------------------------------------------- workspaces
 

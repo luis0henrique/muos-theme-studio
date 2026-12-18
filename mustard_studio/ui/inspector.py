@@ -13,6 +13,13 @@ from .theme_colours import set_tone
 from .property_panel import PropertyPanel
 
 
+def _binding_text(b) -> str:
+    if b.target:                                  # free layout value: "layout/muxlaunch.json: apps x"
+        item = b.section.split("/")[-1]
+        return f"{b.target.split('#')[0]}: {item} {b.key}"
+    return f"[{b.section}] {b.key}" + (f" ×{b.factor:g}" if b.factor != 1 else "")
+
+
 class Inspector(QWidget):
     replaceAsset = Signal(object)        # Element
     locateFile = Signal(str)
@@ -128,8 +135,7 @@ class Inspector(QWidget):
                 s = self.spins[name]
                 s.setValue(int(round(val)))
                 s.setEnabled(bool(binds))
-                s.setToolTip(", ".join(f"[{b.section}] {b.key}" + (f" ×{b.factor:g}" if b.factor != 1 else "")
-                                       for b in binds) or "Not configurable in MustardOS")
+                s.setToolTip(", ".join(_binding_text(b) for b in binds) or "Not configurable in MustardOS")
             bound = any(getattr(el, role) for role in ("x", "y", "w", "h"))
             self.geo_box.setToolTip("" if bound else "Fixed by MustardOS; only the style below can change")
             self.hide_check.setChecked(el.id in self.ctl.render_options.hidden)

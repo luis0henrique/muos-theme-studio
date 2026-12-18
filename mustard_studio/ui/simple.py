@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLa
 
 from ..core.constants import module_title
 from ..core.features import GROUPS, PROBLEM, UNUSED, Feature, FeatureState, detect_all, summary
-from ..core.layout_switch import (CAROUSEL, FREE, GRID, LIST, MODE_HELP, MODE_TITLES, SCOPES, counts,
-                                  current_layout, plan_layout)
+from ..core.layout_switch import (CAROUSEL, FREE, FREE_SCREENS, GRID, LIST, MODE_HELP, MODE_TITLES, SCOPES,
+                                  counts, current_layout, free_layout, plan_layout)
 from ..core.versions import NEWEST
 from . import theme_colours as tc
 from .controller import ProjectController
@@ -281,6 +281,24 @@ class ScreenPanel(QWidget):
         self.rows.editingFinished.connect(self._size_edited)
         lay.addLayout(size)
 
+        zoom_row = QHBoxLayout()
+        self.zoom_label = _label("Highlight zoom", "dim")
+        self.zoom = compact(QSpinBox())
+        self.zoom.setRange(100, 200)
+        self.zoom.setSingleStep(5)
+        self.zoom.setSuffix(" %")
+        self.zoom.setSpecialValueText("Off")
+        self.zoom.setKeyboardTracking(False)
+        tip = (f"Enlarges the highlighted item (MustardOS {NEWEST}). Shown in Preview mode; it animates on the "
+               "device when [grid] CELL_ANIMATION_TIME is above 0.")
+        self.zoom_label.setToolTip(tip)
+        self.zoom.setToolTip(tip)
+        self.zoom.valueChanged.connect(self._zoom_edited)
+        zoom_row.addWidget(self.zoom_label)
+        zoom_row.addWidget(self.zoom)
+        zoom_row.addStretch(1)
+        lay.addLayout(zoom_row)
+
         self.notes = _label("", "warning", wrap=True)
         self.notes.setVisible(False)
         lay.addWidget(self.notes)
@@ -306,14 +324,27 @@ class ScreenPanel(QWidget):
         self.title.setText(module_title(scr.module) if r else "No theme open")
         enabled = r is not None and scr.grid_capable
         mode = current_layout(r, scr.module) if r is not None else LIST
+        free_ok = scr.module in FREE_SCREENS
         for m, b in self.mode_buttons.items():
-            b.setEnabled(enabled and m != FREE)
+            b.setEnabled(enabled and (m != FREE or free_ok))
             b.setChecked(m == mode)
         cols, rows = counts(r, scr.module) if r is not None else (0, 0)
         self._set_size(mode, cols, rows)
         for m, b in self.mode_buttons.items():
-            b.setToolTip("This screen is always a list in MustardOS." if r is not None and not scr.grid_capable
-                         else MODE_HELP[m] + (f"\nNeeds MustardOS {NEWEST}." if m == FREE else ""))
+            if r is not None and not scr.grid_capable:
+                b.setToolTip("This screen is always a list in MustardOS.")
+            elif m == FREE and not free_ok:
+                b.setToolTip("Only the main menu has items that can be placed one by one.")
+            else:
+                b.setToolTip(MODE_HELP[m] + (f"\nNeeds MustardOS {NEWEST}." if m == FREE else ""))
+        src = free_layout(r, scr.module) if r is not None and mode == FREE else None
+        for w in (self.zoom_label, self.zoom):
+            w.setVisible(src is not None)
+            w.setEnabled(bool(src and src.editable))
+        if src is not None:
+            self.zoom.blockSignals(True)
+            self.zoom.setValue(src.focus_zoom if src.focus_zoom > 100 else 100)
+            self.zoom.blockSignals(False)
         scope = self.ctl.policy.scope or "source"
         idx = self.scope.findData(scope)
         self.scope.blockSignals(True)
@@ -359,17 +390,18 @@ class ScreenPanel(QWidget):
     # ------------------------------------------------------------- actions
     def switch(self, mode: str, cols: int | None = None, rows: int | None = None) -> bool:
         r = self.ctl.resolver
-        if r is None or mode == FREE:
-            return False
         scr = self.ctl.nav.screen
-        plan = plan_layout(r, scr.module, mode, cols, rows, self.ctl.policy.scope)
+        if r is None or (mode == FREE and scr.module not in FREE_SCREENS):
+            return False
+        items = [it.glyph for it in scr.items if it.glyph]
+        plan = plan_layout(r, scr.module, mode, cols, rows, self.ctl.policy.scope, items=items)
         self.notes.setText("\n".join(plan.notes))
         self.notes.setVisible(bool(plan.notes))
-        if not plan.changes:
+        if plan.empty:
             self.refresh()
             return False
         what = f"{MODE_TITLES[mode]} {cols}×{rows}" if mode == GRID and cols else MODE_TITLES[mode]
-        done = self.ctl.set_values(plan.changes, f"Show {module_title(scr.module)} as {what}")
+        done = self.ctl.apply_layout_plan(plan, f"Show {module_title(scr.module)} as {what}")
         if done:
             self.ctl.message.emit(f"{module_title(scr.module)} now shows as {MODE_TITLES[mode].lower()} · "
                                   f"changed {', '.join(plan.files)}")
@@ -381,3 +413,27 @@ class ScreenPanel(QWidget):
             self.switch(GRID, self.cols.value(), self.rows.value())
         elif mode == CAROUSEL:
             self.switch(CAROUSEL, self.cols.value())
+
+    def _zoom_edited(self, value: int) -> None:
+        r = self.ctl.resolver
+        if r is None:
+            return
+        module = self.ctl.nav.screen.module
+        src = free_layout(r, module)
+        if src is None or not src.editable:
+            return
+        from ..core.json_document import split_target
+        from ..core.layout_json import SECTION, json_path
+        from ..core.layout_switch import LayoutPlan, layout_target
+        plan = LayoutPlan(FREE)
+        if value <= 100:
+            rel, mod = split_target(src.target)
+            plan.remove_json.append((rel, json_path(SECTION, "focus_zoom", mod)))
+            text = "Turn off highlight zoom"
+        else:
+            plan.changes.append((src.target, SECTION, "focus_zoom", str(value)))
+            if int(r.value(module, "grid", "CELL_ANIMATION_TIME", 0) or 0) <= 0:
+                target, _n = layout_target(r, module, "CELL_ANIMATION_TIME", "screen")
+                plan.changes.append((target, "grid", "CELL_ANIMATION_TIME", "200"))
+            text = f"Highlight zoom {value} %"
+        self.ctl.apply_layout_plan(plan, text)

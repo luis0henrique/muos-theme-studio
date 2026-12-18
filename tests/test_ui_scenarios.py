@@ -249,7 +249,8 @@ def test_scenario_features_panel_lists_groups_and_marks(qtbot, tmp_path):
     layout = tree.topLevelItem(1)
     rows = {layout.child(i).data(0, 0x0100)[1]: layout.child(i) for i in range(layout.childCount())}
     assert rows["menu_style"].text(0).startswith("●") and "2612" in rows["menu_style"].text(1)
-    assert rows["free_layout"].text(0).startswith("○") and "view only" in rows["free_layout"].text(1)
+    assert rows["free_layout"].text(0).startswith("○") and rows["free_layout"].text(1) == "2612"
+    assert "view only" in rows["mascot"].text(1)
     assert "Used" in w.features.summary.text() or "used" in w.features.summary.text()
     # groups collapse and stay collapsed after a refresh
     layout.setExpanded(False)

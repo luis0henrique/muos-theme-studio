@@ -400,6 +400,13 @@ class ThemeProject:
         target is a theme-relative path; for JSON it may end in ``#modules/<screen>`` to write
         into that screen's section."""
         from .json_document import is_json_target, split_target
+        from .layout_json import is_layout_section, json_path
+        if is_layout_section(section):        # free layout value (core.layout_json)
+            rel, module = split_target(target)
+            doc = self._json_doc(rel)
+            if doc.set(json_path(section, key, module), _layout_value(value)):
+                self.write_bytes(rel, doc.to_bytes())
+            return
         if not is_json_target(target):
             self.ini_set(target, section, key, value)
             return
@@ -412,6 +419,14 @@ class ThemeProject:
 
     def scheme_remove(self, target: str, section: str, key: str) -> None:
         from .json_document import is_json_target, split_target
+        from .layout_json import is_layout_section, json_path
+        if is_layout_section(section):
+            rel, module = split_target(target)
+            if self.exists(rel):
+                doc = self._json_doc(rel)
+                if doc.remove(json_path(section, key, module), prune=False):
+                    self.write_bytes(rel, doc.to_bytes())
+            return
         if not is_json_target(target):
             self.ini_remove(target, section, key)
             return
@@ -633,3 +648,14 @@ def _prune_empty_dirs(d: Path, stop: Path) -> None:
 def _safe_filename(name: str) -> str:
     keep = "".join(c if c.isalnum() or c in " ._-" else "_" for c in name).strip()
     return keep or "theme"
+
+
+def _layout_value(text):
+    """A layout value from editor text: numbers stay numbers, true/false/null and JSON stay JSON."""
+    if not isinstance(text, str):
+        return text
+    import json
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text

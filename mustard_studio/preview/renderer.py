@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen)
 
+from ..core import layout_json
 from ..core.resolver import ThemeResolver
 from .assets import AssetCache, FontHandle, recolour
 from .elements import Element, KeyBinding as KB
@@ -56,6 +57,7 @@ class RenderOptions:
     hidden: set[str] = field(default_factory=set)     # element ids hidden in the editor only
     show_video_note: bool = True
     grid_override: bool | None = None
+    preview: bool = False          # Preview mode: show the highlighted cell's focus zoom
     device: DeviceSettings = field(default_factory=DeviceSettings)
 
 
@@ -626,7 +628,12 @@ class Renderer:
         fade = v("grid", "CAROUSEL_FADE")
         panel_font = self._font("panel", grid=True)
         first_cell = True
-        for idx, col, row, focused, distance in slots:
+        free = layout_json.find_layout(self.r, screen.module)
+        zoom = free.focus_zoom if free and not carousel else 0
+        if free:
+            self.notes.append(f"Free layout: {free.ref.split('>')[-1]}")
+        drawn: list = []
+        for slot_i, (idx, col, row, focused, distance) in enumerate(slots):
             it = items[idx]
             cell_w, cell_h = v("grid", "CELL_WIDTH"), v("grid", "CELL_HEIGHT")
             track_x = panel.left() + col * (cw + cpad)
@@ -636,11 +643,30 @@ class Renderer:
             cy = track_y + {0: 0, 2: rh - cell_h}.get(ralign, (rh - cell_h) / 2)
             cell = QRectF(cx, cy, cell_w, cell_h)
             el_id = f"grid.cell.{it.glyph or idx}"
+            raw = layout_json.entry_data(free, it.glyph, slot_i, carousel) if free else None
+            entry = layout_json.resolve_entry(raw, free.data, cell_w, cell_h, v("grid", "CELL_RADIUS")) \
+                if raw is not None else None
             img_ref, foc_ref = self._grid_item_images(screen, it)
             target = (f"{self.r.choice.folder + '/' if self.r.choice.folder else ''}image/grid/"
                       f"{self.module}/{it.glyph}.png") if screen.module == "muxlaunch" else ""
-            self._add(Element(el_id, f"Grid cell: {it.short or it.label}", "cell", cell,
-                              w=[KB("grid", "CELL_WIDTH")], h=[KB("grid", "CELL_HEIGHT")],
+            if entry is not None:
+                cell = QRectF(panel.left() + entry.x, panel.top() + entry.y, entry.w, entry.h)
+                slots_mode = free.mode == "slots"
+                sec = layout_json.entry_section(slot_i if slots_mode else it.glyph, slots_mode)
+
+                def lb(key, val, _sec=sec):
+                    return [KB(_sec, key, target=free.target, base=val)] if free.editable else []
+                binds = dict(x=lb("x", entry.x), y=lb("y", entry.y), w=lb("w", entry.w), h=lb("h", entry.h))
+                file_name = free.ref.split(">")[-1]
+                note = f"Placed by {file_name}" + (f" (theme.json, {free.module})" if free.module else "")
+                if entry.unsupported:
+                    note += "\nNot drawn by the editor: " + ", ".join(entry.unsupported)
+                warning = "3-D tilt is not drawn in the editor." if entry.three_d else ""
+            else:
+                binds = dict(w=[KB("grid", "CELL_WIDTH")], h=[KB("grid", "CELL_HEIGHT")])
+                note = "All cells share CELL_WIDTH/HEIGHT; dragging a cell edge resizes every cell."
+                warning = ""
+            self._add(Element(el_id, f"Grid cell: {it.short or it.label}", "cell", cell, **binds,
                               props=[("grid", k) for k in (
                                   "CELL_WIDTH", "CELL_HEIGHT", "CELL_RADIUS", "CELL_BORDER_WIDTH",
                                   "CELL_IMAGE_PADDING_TOP", "CELL_TEXT_PADDING_BOTTOM", "CELL_TEXT_PADDING_SIDE",
@@ -650,18 +676,30 @@ class Renderer:
                                            "BACKGROUND_GRADIENT_DIRECTION", "BORDER", "BORDER_ALPHA", "TEXT",
                                            "TEXT_ALPHA", "IMAGE_ALPHA", "IMAGE_RECOLOUR", "IMAGE_RECOLOUR_ALPHA")],
                               asset_ref=(foc_ref if focused else img_ref), asset_role="grid", asset_target=target,
-                              note="All cells share CELL_WIDTH/HEIGHT; dragging a cell edge resizes every cell.",
-                              group="grid"))
+                              note=note, warning=warning, group="grid"))
             if self._hidden(el_id) or self._hidden("grid"):
                 continue
             opacity = 1.0
             if carousel and not focused and fade > 0:
                 opacity = max(0, 100 - fade * distance) / 100
+            if entry is not None and entry.opacity < 255:
+                opacity *= max(0, entry.opacity) / 255
+            drawn.append((focused, cell, it, img_ref, foc_ref, opacity, entry))
+            first_cell = False
+        # the highlighted cell is drawn last (the frontend moves it to the foreground)
+        for focused, cell, it, img_ref, foc_ref, opacity, entry in sorted(drawn, key=lambda d: d[0]):
             p.save()
             p.setOpacity(opacity)
-            self._draw_cell(p, cell, it, focused, img_ref, foc_ref, panel_font)
+            c = cell.center()
+            scale = zoom / 100 if focused and zoom > 0 and self.opts.preview else 1.0
+            angle = entry.angle if entry is not None else 0
+            if scale != 1.0 or angle:
+                p.translate(c)
+                p.rotate(angle)
+                p.scale(scale, scale)
+                p.translate(-c)
+            self._draw_cell(p, cell, it, focused, img_ref, foc_ref, panel_font, entry)
             p.restore()
-            first_cell = False
 
     def _grid_item_images(self, screen: Screen, it) -> tuple[str | None, str | None]:
         if screen.module == "muxlaunch" or not screen.catalogue:
@@ -678,22 +716,29 @@ class Renderer:
         return img, foc or img
 
     def _draw_cell(self, p: QPainter, cell: QRectF, it, focused: bool, img_ref, foc_ref,
-                   font: FontHandle) -> None:
+                   font: FontHandle, entry=None) -> None:
         v = self._v
         st = "FOCUS" if focused else "DEFAULT"
-        radius = v("grid", "CELL_RADIUS")
-        self._shadow(p, cell, radius, v("grid", "CELL_SHADOW_WIDTH"), v("grid", "CELL_SHADOW"),
-                     v("grid", "CELL_SHADOW_X_OFFSET"), v("grid", "CELL_SHADOW_Y_OFFSET"))
+        radius = entry.radius if entry is not None else v("grid", "CELL_RADIUS")
+        if entry is None or entry.shadow:
+            self._shadow(p, cell, radius, v("grid", "CELL_SHADOW_WIDTH"), v("grid", "CELL_SHADOW"),
+                         v("grid", "CELL_SHADOW_X_OFFSET"), v("grid", "CELL_SHADOW_Y_OFFSET"))
         self._fill_bg(p, cell, radius, v("grid", f"CELL_{st}_BACKGROUND"), v("grid", f"CELL_{st}_BACKGROUND_ALPHA"),
                       v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_COLOR"),
                       v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_START"),
                       v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_STOP"),
                       v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_DIRECTION"))
-        self._border(p, cell, radius, v("grid", "CELL_BORDER_WIDTH"), v("grid", f"CELL_{st}_BORDER"),
-                     v("grid", f"CELL_{st}_BORDER_ALPHA"))
+        if entry is None or entry.border:
+            self._border(p, cell, radius, v("grid", "CELL_BORDER_WIDTH"), v("grid", f"CELL_{st}_BORDER"),
+                         v("grid", f"CELL_{st}_BORDER_ALPHA"))
         named = v("grid", "CELL_DEFAULT_TEXT_ALPHA") != 0 or v("grid", "CELL_FOCUS_TEXT_ALPHA") != 0
+        label = entry.label if entry is not None else ""
+        if label == "none":
+            named = False
         rt = self.opts.device.glyph_size_grid
         gsize = v("glyph", "GRID") if rt == -2 else rt
+        if entry is not None and entry.glyph > 0:
+            gsize = entry.glyph
         if gsize > 0:
             box = (gsize, gsize)
         elif gsize == 0:
@@ -714,7 +759,13 @@ class Renderer:
                 scale = min(box[0] / nat_w, box[1] / nat_h)
             else:
                 scale = 1.0
-            if named:
+            if label == "beside":
+                pad = cell.height() / 6
+                nat = QRectF(cell.left() + pad, cell.top() + (cell.height() - nat_h) / 2, nat_w, nat_h)
+            elif label == "below":
+                nat = QRectF(cell.left() + (cell.width() - nat_w) / 2, cell.top() + (cell.height() - nat_h) / 2,
+                             nat_w, nat_h)
+            elif named:
                 nat = QRectF(cell.left() + (cell.width() - nat_w) / 2, cell.top() + pad_top, nat_w, nat_h)
             else:
                 nat = QRectF(cell.left() + (cell.width() - nat_w) / 2, cell.top() + (cell.height() - nat_h) / 2 + pad_top,
@@ -731,6 +782,23 @@ class Renderer:
             bottom = v("grid", "CELL_TEXT_PADDING_BOTTOM")
             text_rect = QRectF(cell.left() + side, cell.top(), cell.width() - 2 * side, cell.height() - bottom)
             mode = "wrap" if v("grid", "CELL_LABEL_LONG_MODE", 0) == 0 else "dot"
+            if label in ("below", "beside"):           # free layout label placement (grid_layout.c)
+                raw = entry.raw
+                if label == "below":
+                    lw = int(raw.get("label_width", cell.width() * 7 / 4))
+                    gap = int(raw.get("label_gap", cell.height() / 12))
+                    text_rect = QRectF(cell.center().x() - lw / 2, cell.bottom() + gap, lw, font.line_height * 2)
+                    valign = "top"
+                else:
+                    pad = cell.height() / 6
+                    glyph = entry.glyph if entry.glyph > 0 else cell.height() * 3 / 5
+                    text_rect = QRectF(cell.left() + glyph + pad * 2, cell.top(), cell.width() - glyph - pad * 3,
+                                       cell.height())
+                    valign = "center"
+                self._text(p, font, text_rect, it.short or it.label, v("grid", f"CELL_{st}_TEXT"),
+                           v("grid", f"CELL_{st}_TEXT_ALPHA"), align=2 if label == "below" else 1, mode="dot",
+                           valign=valign)
+                return
             self._text(p, font, text_rect, it.short or it.label, v("grid", f"CELL_{st}_TEXT"),
                        v("grid", f"CELL_{st}_TEXT_ALPHA"), align=2, mode=mode, valign="bottom",
                        line_space=v("grid", "CELL_TEXT_LINE_SPACING"))

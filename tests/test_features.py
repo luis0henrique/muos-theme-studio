@@ -21,7 +21,8 @@ def test_catalogue_is_well_formed():
     assert len({f.id for f in FEATURES}) == len(FEATURES)
     assert {f.group for f in FEATURES} <= set(GROUPS)
     assert all(f.min_version in ("", "2612") for f in FEATURES)
-    assert BY_ID["free_layout"].needs_newer and not BY_ID["free_layout"].editable
+    assert BY_ID["free_layout"].needs_newer and BY_ID["free_layout"].editable
+    assert not BY_ID["cell_art"].editable
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED["themes"]))
