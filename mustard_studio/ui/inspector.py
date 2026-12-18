@@ -100,6 +100,9 @@ class Inspector(QWidget):
         self._on_selection(None)
 
     def _on_selection(self, el) -> None:
+        if self.ctl.live and el is not None and el.id == self._current_id:
+            self._refresh_geometry(el)       # a drag step: the rest is refreshed when the drag ends
+            return
         self._current_id = el.id if el else None
         has = el is not None
         self.geo_box.setVisible(has)
@@ -130,10 +133,9 @@ class Inspector(QWidget):
             self.warn.setToolTip("Use Replace… to swap in an image made for this resolution. "
                                  "The editor never resizes the file.")
             self.warn.setVisible(bool(el.warning))
-            for name, val, binds in (("X", el.rect.left(), el.x), ("Y", el.rect.top(), el.y),
-                                     ("W", el.rect.width(), el.w), ("H", el.rect.height(), el.h)):
+            self._refresh_geometry(el)
+            for name, binds in (("X", el.x), ("Y", el.y), ("W", el.w), ("H", el.h)):
                 s = self.spins[name]
-                s.setValue(int(round(val)))
                 s.setEnabled(bool(binds))
                 s.setToolTip(", ".join(_binding_text(b) for b in binds) or "Not configurable in MustardOS")
             bound = any(getattr(el, role) for role in ("x", "y", "w", "h"))
@@ -166,6 +168,14 @@ class Inspector(QWidget):
         finally:
             self._block = False
         self.props.refresh_values()
+
+    def _refresh_geometry(self, el) -> None:
+        for name, val in (("X", el.rect.left()), ("Y", el.rect.top()), ("W", el.rect.width()),
+                          ("H", el.rect.height())):
+            s = self.spins[name]
+            blocked = s.blockSignals(True)
+            s.setValue(int(round(val)))
+            s.blockSignals(blocked)
 
     def _geo_changed(self, name: str) -> None:
         if self._block or self.ctl.selected is None:

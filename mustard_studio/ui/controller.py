@@ -36,6 +36,7 @@ class ProjectController(QObject):
     projectChanged = Signal()            # a different project was opened/closed
     contentChanged = Signal(object)      # ChangeEvent - files changed
     previewChanged = Signal()            # resolver/preview settings changed (re-render)
+    liveChanged = Signal()               # a drag step: only the canvas and the inspector's geometry follow
     selectionChanged = Signal(object)    # Element | None
     modeChanged = Signal(str)            # "edit" | "preview"
     dirtyChanged = Signal(bool)
@@ -66,6 +67,9 @@ class ProjectController(QObject):
         self._resolver: ThemeResolver | None = None
         self.use_bundled = True
         self._pending_events: list[ChangeEvent] = []
+        self.live = False                # dragging: panels are told once, when the drag ends
+        self._live_before: dict[str, bytes | None] = {}
+        self._live_layout = False        # the drag writes free-layout values only
         self._emit_timer = QTimer(self)
         self._emit_timer.setSingleShot(True)
         self._emit_timer.setInterval(0)
@@ -81,6 +85,8 @@ class ProjectController(QObject):
                 pass
             self.project.close()
         self.project = project
+        self.live = self._live_layout = False
+        self._live_before, self._pending_events = {}, []
         self.undo.clear()
         self.selected = None
         self._resolver = None
@@ -114,11 +120,17 @@ class ProjectController(QObject):
         self.dirtyChanged.emit(False)
 
     def _on_project_event(self, ev: ChangeEvent) -> None:
-        self._resolver = None
+        if not (self.live and self._live_layout and ev.kind == "content"):
+            self._resolver = None        # free-layout values are not cached by the resolver
         self._pending_events.append(ev)
-        self._emit_timer.start()
+        if self.live:
+            self.liveChanged.emit()
+        else:
+            self._emit_timer.start()
 
     def _flush_events(self) -> None:
+        if self.live:                    # queued before the drag started; sent when it ends
+            return
         events, self._pending_events = self._pending_events, []
         paths: set[str] = set()
         kind = "content"
@@ -316,12 +328,22 @@ class ProjectController(QObject):
 
     # live edits (drag operations): applied immediately, recorded once on release
     def begin_live(self) -> None:
-        self._live_before: dict[str, bytes | None] = {}
+        self._live_before = {}
+        self.live = True
+
+    def _finish_live(self) -> dict[str, bytes | None]:
+        before, self._live_before = self._live_before, {}
+        self.live = self._live_layout = False
+        if self._pending_events:
+            self._emit_timer.start()     # now the other panels catch up, once
+        return before
 
     def update_live(self, changes: list[tuple[str, str, str, str]]) -> None:
         if not self.project:
             return
         from ..core.json_document import split_target
+        from ..core.layout_json import is_layout_section
+        self._live_layout = all(is_layout_section(c[1]) for c in changes)
         for target, sec, key, val in self._expand(changes):
             rel = split_target(target)[0]
             if rel not in self._live_before:
@@ -330,8 +352,7 @@ class ProjectController(QObject):
 
     def end_live(self, text: str) -> bool:
         from .undo import FileStateCommand
-        before = getattr(self, "_live_before", {})
-        self._live_before = {}
+        before = self._finish_live()
         if not before or not self.project:
             return False
         after = {rel: self.project.snapshot(rel) for rel in before}
@@ -341,8 +362,7 @@ class ProjectController(QObject):
         return True
 
     def cancel_live(self) -> None:
-        before = getattr(self, "_live_before", {})
-        self._live_before = {}
+        before = self._finish_live()
         for rel, data in before.items():
             if data is None:
                 self.project.restore_state(rel, None)

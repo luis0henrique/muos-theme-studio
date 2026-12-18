@@ -96,6 +96,8 @@ class ThemeProject:
         self._ini_dirty: set[str] = set()
         self._listeners: list[Callable[[ChangeEvent], None]] = []
         self._index: dict[str, str] | None = None   # lower-case -> real path
+        self._dirs: set[str] = set()                # lower-case folders; rebuilt with _index
+        self._find_cache: dict[str, str | None] = {}
         self.revision = 0
         self.saved_revision = 0
         self.import_warnings: list[str] = []
@@ -221,6 +223,9 @@ class ThemeProject:
     def _build_index(self) -> dict[str, str]:
         if self._index is None:
             self._index = {f.lower(): f for f in self.list_files()}
+            self._dirs = {"/".join(parts[:i]) for f in self._index for parts in [f.split("/")]
+                          for i in range(1, len(parts))}
+            self._find_cache = {}
         return self._index
 
     def exists(self, rel: str) -> bool:
@@ -230,8 +235,17 @@ class ThemeProject:
         return (self.root / rel).is_file()
 
     def find_nocase(self, rel: str) -> str | None:
-        """Case-insensitive lookup, like the frontend's file_exist_nocase()."""
+        """Case-insensitive lookup, like the frontend's file_exist_nocase().
+
+        Answers are kept until the set of files changes: one preview asks for a few hundred paths, and
+        each used to cost a disk check."""
         rel = _norm(rel)
+        self._build_index()
+        if rel not in self._find_cache:
+            self._find_cache[rel] = self._find_nocase(rel)
+        return self._find_cache[rel]
+
+    def _find_nocase(self, rel: str) -> str | None:
         hit = self._build_index().get(rel.lower())
         # On Windows and macOS the disk lookup in exists() ignores case, so it would report the name we asked
         # for instead of the stored one; the index has the real spelling.
@@ -242,8 +256,8 @@ class ThemeProject:
         return hit
 
     def dir_exists(self, rel: str) -> bool:
-        rel = _norm(rel).lower().rstrip("/") + "/"
-        return any(k.startswith(rel) for k in self._build_index())
+        self._build_index()
+        return _norm(rel).lower().rstrip("/") in self._dirs
 
     def read_bytes(self, rel: str) -> bytes:
         rel = _norm(rel)

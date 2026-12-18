@@ -50,16 +50,18 @@ class PreviewCanvas(QWidget):
         self._hover: Element | None = None
         self._render_timer = QTimer(self)
         self._render_timer.setSingleShot(True)
-        self._render_timer.setInterval(15)
+        self._render_timer.setInterval(5)
         self._render_timer.timeout.connect(self._rerender)
         ctl.previewChanged.connect(self.schedule_render)
+        ctl.liveChanged.connect(self.schedule_render)
         ctl.selectionChanged.connect(lambda _e: self.update())
         ctl.modeChanged.connect(lambda _m: self.update())
 
     # ------------------------------------------------------------- rendering
     def schedule_render(self) -> None:
         self._dirty = True
-        self._render_timer.start()
+        if not self._render_timer.isActive():      # restarting it would hold back every frame while the mouse moves
+            self._render_timer.start()
 
     def _rerender(self) -> None:
         r = self.ctl.resolver

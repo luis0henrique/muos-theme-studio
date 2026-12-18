@@ -90,7 +90,7 @@ class AssetLibrary(QWidget):
         self.meta.setWordWrap(True)
         set_tone(self.meta, "dim")
         lay.addWidget(self.meta)
-        self._thumb_cache: dict[tuple[str, int], QIcon] = {}
+        self._thumb_cache: dict[str, QIcon] = {}
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(200)
@@ -117,15 +117,29 @@ class AssetLibrary(QWidget):
         self.rebuild()
 
     def _content_changed(self, ev) -> None:
-        if ev.kind in ("structure", "reload") or any(not p.lower().endswith(".ini") for p in ev.paths):
-            self.rebuild()
+        """A changed image gets a new thumbnail; the list itself is rebuilt only when files come or go."""
+        for p in ev.paths:
+            self._thumb_cache.pop(p, None)
+        if ev.kind == "reload":
+            self._thumb_cache.clear()
+        if ev.kind in ("structure", "reload"):
+            if self._visible_files() != [self.list.item(i).data(Qt.UserRole) for i in range(self.list.count())]:
+                self.rebuild()
+                return
+        changed = [it for i in range(self.list.count())
+                   if (it := self.list.item(i)).data(Qt.UserRole) in ev.paths]
+        if changed:
+            self._pending += changed
+            self._loader.start()
+            if self.list.currentItem() in changed:
+                self._show_meta(self.list.currentItem(), None)
 
-    def rebuild(self) -> None:
-        self.list.clear()
-        self._pending = []
+    def _visible_files(self) -> list[str]:
+        """Files that pass the category, resolution and search filters, in list order."""
         proj = self.ctl.project
         if not proj:
-            return
+            return []
+        out = []
         cat = self.cat.currentData()
         res = self.res.currentData()
         q = self.search.text().lower()
@@ -141,6 +155,14 @@ class AssetLibrary(QWidget):
                 continue
             if q and q not in rel.lower():
                 continue
+            out.append(rel)
+        return out
+
+    def rebuild(self) -> None:
+        self.list.clear()
+        self._pending = []
+        for rel in self._visible_files():
+            info = classify(rel)
             it = QListWidgetItem(rel.split("/")[-1])
             it.setData(Qt.UserRole, rel)
             it.setToolTip(f"{rel}\n{info.describe()}")
@@ -160,8 +182,7 @@ class AssetLibrary(QWidget):
             except RuntimeError:
                 continue
             ext = rel.rsplit(".", 1)[-1].lower()
-            key = (rel, proj.revision if proj.overlay.get(rel) is not None else 0)
-            icon = self._thumb_cache.get(key)
+            icon = self._thumb_cache.get(rel)
             if icon is None:
                 if ext in IMAGE_EXTS:
                     try:
@@ -175,7 +196,7 @@ class AssetLibrary(QWidget):
                     from PySide6.QtWidgets import QFileIconProvider
                     from PySide6.QtCore import QFileInfo
                     icon = QFileIconProvider().icon(QFileInfo(rel))
-                self._thumb_cache[key] = icon
+                self._thumb_cache[rel] = icon
             it.setIcon(icon)
 
     def _show_meta(self, cur, _prev) -> None:
