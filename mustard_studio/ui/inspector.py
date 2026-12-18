@@ -26,9 +26,9 @@ class Inspector(QWidget):
         lay.setSpacing(5)
         self.title = QLabel("No selection")
         self.title.setProperty("role", "title")
-        self.note = QLabel("")
+        self.note = QLabel("")             # only shown with nothing selected; element notes are tooltips
         self.note.setWordWrap(True)
-        set_tone(self.note, "dim")
+        set_tone(self.note, "muted")
         self.warn = QLabel("")
         self.warn.setWordWrap(True)
         set_tone(self.warn, "warning")
@@ -37,7 +37,7 @@ class Inspector(QWidget):
         lay.addWidget(self.note)
         lay.addWidget(self.warn)
 
-        self.geo_box = QGroupBox("Position and size (theme pixels)")
+        self.geo_box = QGroupBox("Position and size")
         gl = QVBoxLayout(self.geo_box)
         gl.setContentsMargins(6, 4, 6, 6)
         gl.setSpacing(4)
@@ -51,10 +51,6 @@ class Inspector(QWidget):
             self.spins[name] = s
         self.geo_grid = GeometryGrid(self.spins)
         gl.addWidget(self.geo_grid)
-        self.binding_label = QLabel("")
-        self.binding_label.setWordWrap(True)
-        set_tone(self.binding_label, "info")
-        gl.addWidget(self.binding_label)
         lay.addWidget(self.geo_box)
 
         self.asset_box = QGroupBox("Resource")
@@ -71,7 +67,7 @@ class Inspector(QWidget):
         al.addLayout(row)
         brow = QHBoxLayout()
         self.btn_replace = compact(QPushButton(icon("replace"), "Replace…"))
-        self.btn_replace.setToolTip("Replace this resource with another file (converted to the right format)")
+        self.btn_replace.setToolTip("Replace with another file (converted to the right format)")
         self.btn_replace.clicked.connect(lambda: self.ctl.selected and self.replaceAsset.emit(self.ctl.selected))
         self.btn_locate = compact(QPushButton(icon("folder-search"), "Locate"))
         self.btn_locate.setToolTip("Select the file in the Project Explorer")
@@ -82,12 +78,12 @@ class Inspector(QWidget):
         al.addLayout(brow)
         lay.addWidget(self.asset_box)
 
-        self.hide_check = QCheckBox("Hide in editor (does not change the theme)")
+        self.hide_check = QCheckBox("Hide in editor")
+        self.hide_check.setToolTip("Hides it in the preview only; the theme is not changed")
         self.hide_check.toggled.connect(self._toggle_hidden)
         lay.addWidget(self.hide_check)
 
         self.props = PropertyPanel(ctl, ordered_view=False)
-        lay.addWidget(QLabel("Related scheme properties"))
         lay.addWidget(self.props, 1)
 
         ctl.selectionChanged.connect(self._on_selection)
@@ -105,11 +101,13 @@ class Inspector(QWidget):
         if not has:
             self.warn.setVisible(False)
             self.title.setText("No selection")
-            self.note.setText("Click an element in the preview (Edit mode) to inspect it. "
-                              "Elements with a blue frame can be moved or resized; their changes are written "
-                              "to the scheme keys listed here.")
+            self.note.setText("Click an item in the preview.")
+            self.note.setToolTip("In Edit mode, items with a blue frame can be moved or resized; the changes go "
+                                 "to the scheme values listed here.")
+            self.note.setVisible(True)
             self.props.set_keys([])
             return
+        self.note.setVisible(False)
         self.title.setText(el.name)
         self.props.set_keys(el.all_keys())
         self._refresh()
@@ -120,9 +118,10 @@ class Inspector(QWidget):
             return
         self._block = True
         try:
-            self.note.setText(el.note or "")
-            self.warn.setText(f"⚠ {el.warning}  Use “Replace resource…” to swap in an image made for this "
-                              "resolution. The editor never resizes the file." if el.warning else "")
+            self.title.setToolTip(el.note or "")
+            self.warn.setText(f"⚠ {el.warning}" if el.warning else "")
+            self.warn.setToolTip("Use Replace… to swap in an image made for this resolution. "
+                                 "The editor never resizes the file.")
             self.warn.setVisible(bool(el.warning))
             for name, val, binds in (("X", el.rect.left(), el.x), ("Y", el.rect.top(), el.y),
                                      ("W", el.rect.width(), el.w), ("H", el.rect.height(), el.h)):
@@ -131,19 +130,18 @@ class Inspector(QWidget):
                 s.setEnabled(bool(binds))
                 s.setToolTip(", ".join(f"[{b.section}] {b.key}" + (f" ×{b.factor:g}" if b.factor != 1 else "")
                                        for b in binds) or "Not configurable in MustardOS")
-            bound = [f"{role.upper()} → [{b.section}] {b.key}" for role in ("x", "y", "w", "h")
-                     for b in getattr(el, role)]
-            self.binding_label.setText("\n".join(bound) if bound else
-                                       "This element's geometry is fixed by the frontend; "
-                                       "only its style properties can be changed.")
+            bound = any(getattr(el, role) for role in ("x", "y", "w", "h"))
+            self.geo_box.setToolTip("" if bound else "Fixed by MustardOS; only the style below can change")
             self.hide_check.setChecked(el.id in self.ctl.render_options.hidden)
             if el.asset_role:
                 ref = el.asset_ref
                 r = self.ctl.resolver
                 if ref:
-                    origin = ("bundled MustardOS theme (fallback)" if ref.startswith("<bundled>") else
-                              "packaged alternative (read-only)" if ref.startswith("<muxalt") else "theme")
-                    self.asset_label.setText(f"{ref}\n({origin})\nNew file target: {el.asset_target or '-'}")
+                    origin = ("MustardOS default" if ref.startswith("<bundled>") else
+                              "packaged alternative" if ref.startswith("<muxalt") else "")
+                    name = ref.split("/")[-1].split(">")[-1]
+                    self.asset_label.setText(name + (f"\n{origin}" if origin else ""))
+                    self.asset_label.setToolTip(f"In use: {ref}")
                     try:
                         from ..preview.assets import decode_image
                         img = decode_image(r.read_ref(ref), ref, (72, 72))
@@ -152,9 +150,11 @@ class Inspector(QWidget):
                     except Exception:
                         self.thumb.setPixmap(QPixmap())
                 else:
-                    self.asset_label.setText(f"No file (nothing found by MustardOS lookup)\n"
-                                             f"New file target: {el.asset_target or '-'}")
+                    self.asset_label.setText("No file")
+                    self.asset_label.setToolTip("MustardOS finds no file for this item")
                     self.thumb.setPixmap(QPixmap())
+                self.btn_replace.setToolTip("Replace with another file (converted to the right format)"
+                                            + (f"\nSaves {el.asset_target}" if el.asset_target else ""))
                 self.btn_locate.setEnabled(bool(ref) and not ref.startswith("<"))
                 self.btn_replace.setEnabled(bool(el.asset_target) or bool(ref and not ref.startswith("<")))
         finally:

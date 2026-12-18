@@ -79,15 +79,21 @@ class PropertyPanel(QTreeWidget):
 
     # ------------------------------------------------------------------ build
     def set_keys(self, keys: list[tuple[str, str]]) -> None:
-        self.keys = keys
-        self.rebuild()
+        if list(keys) == list(getattr(self, "keys", [])) and self._rows:
+            self.refresh_values()            # same element after a re-render: keep rows and scroll position
+            return
+        self.keys = list(keys)
+        self.rebuild(keep_scroll=False)
 
-    def rebuild(self) -> None:
+    def rebuild(self, keep_scroll: bool = True) -> None:
+        bar = self.verticalScrollBar()
+        pos = bar.value() if keep_scroll else 0
         self.setUpdatesEnabled(False)
         try:
             self._rebuild()
         finally:
             self.setUpdatesEnabled(True)
+        bar.setValue(pos)
 
     def _rebuild(self) -> None:
         self.clear()

@@ -281,8 +281,6 @@ class ScreenPanel(QWidget):
         self.rows.editingFinished.connect(self._size_edited)
         lay.addLayout(size)
 
-        self.help = _label("", "dim", wrap=True)
-        lay.addWidget(self.help)
         self.notes = _label("", "warning", wrap=True)
         self.notes.setVisible(False)
         lay.addWidget(self.notes)
@@ -292,12 +290,9 @@ class ScreenPanel(QWidget):
         self.scope = QComboBox()
         for sid, label in SCOPES:
             self.scope.addItem(label, sid)
-        self.scope.setToolTip("Where edits are saved. File names are shown in the tooltips of each value.")
         self.scope.currentIndexChanged.connect(self._scope_changed)
         apply_row.addWidget(self.scope, 1)
         lay.addLayout(apply_row)
-        self.files = _label("", "muted", wrap=True)
-        lay.addWidget(self.files)
         lay.addStretch(1)
 
         ctl.previewChanged.connect(self.refresh)
@@ -316,12 +311,9 @@ class ScreenPanel(QWidget):
             b.setChecked(m == mode)
         cols, rows = counts(r, scr.module) if r is not None else (0, 0)
         self._set_size(mode, cols, rows)
-        if r is None:
-            self.help.setText("")
-        elif not scr.grid_capable:
-            self.help.setText("This screen is always a list in MustardOS.")
-        else:
-            self.help.setText(MODE_HELP[mode])
+        for m, b in self.mode_buttons.items():
+            b.setToolTip("This screen is always a list in MustardOS." if r is not None and not scr.grid_capable
+                         else MODE_HELP[m] + (f"\nNeeds MustardOS {NEWEST}." if m == FREE else ""))
         scope = self.ctl.policy.scope or "source"
         idx = self.scope.findData(scope)
         self.scope.blockSignals(True)
@@ -338,7 +330,8 @@ class ScreenPanel(QWidget):
             w.setVisible(grid or car)
         for w in (self.rows_label, self.rows):
             w.setVisible(grid)
-        self.cols_label.setText("Items shown" if car else "Columns")
+        self.cols_label.setText("Items" if car else "Columns")
+        self.cols_label.setToolTip("Items shown in the row" if car else "")
         for spin, v in ((self.cols, max(cols, rows) if car else cols), (self.rows, rows)):
             spin.blockSignals(True)
             spin.setValue(max(1, v))
@@ -349,7 +342,7 @@ class ScreenPanel(QWidget):
     def _show_target(self) -> None:
         r = self.ctl.resolver
         if r is None:
-            self.files.setText("")
+            self.scope.setToolTip("")
             return
         from ..core.json_document import split_target
         from ..core.layout_switch import layout_target
@@ -357,8 +350,7 @@ class ScreenPanel(QWidget):
                                  "screen" if self.ctl.policy.scope in ("", "source") else self.ctl.policy.scope)
         shown = "every theme.json" if t.startswith("*") else split_target(t)[0] + \
             (" (this screen's section)" if "#modules/" in t else "")
-        self.files.setText(f"The layout is saved in {shown}")
-        self.files.setToolTip(t)
+        self.scope.setToolTip(f"Where edits are saved.\nLayout: {shown}")
 
     def _scope_changed(self, _i: int) -> None:
         self.ctl.set_scope(self.scope.currentData())

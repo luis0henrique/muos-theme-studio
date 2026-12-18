@@ -273,7 +273,7 @@ def test_scenario_simple_workspace_layout_switch(qtbot, tmp_path):
     src.write_bytes(TEMPLATE.read_bytes())
     w = _window(qtbot)
     assert w.workspace == "simple"
-    assert w.d_simple_left.isVisible() and w.d_simple_right.isVisible() and w.d_inspector.isVisible()
+    assert w.d_simple_left.isVisible() and w.d_simple_right.isVisible() and w.inspector.isVisible()
     assert not w.d_explorer.isVisible() and not w.d_scheme.isVisible() and not w.preview_bar2.isVisible()
     _open(qtbot, w, src)
     w.simple_left.refresh()
@@ -316,3 +316,26 @@ def test_scenario_simple_workspace_layout_switch(qtbot, tmp_path):
     assert w.d_explorer.isVisible() and not w.d_simple_left.isVisible()
     w.set_workspace("simple")
     assert w.d_simple_left.isVisible() and not w.d_explorer.isVisible()
+
+
+def test_scenario_inspector_keeps_scroll_after_edit(qtbot, tmp_path):
+    """Changing a value in the Properties Inspector re-renders the preview; the list must stay where it was."""
+    src = tmp_path / "Grid.muxthm"
+    src.write_bytes(TEMPLATE.read_bytes())
+    w = _window(qtbot)
+    w.resize(1200, 600)
+    _open(qtbot, w, src)
+    _render(qtbot, w)
+    el = max(w.ctl.elements, key=lambda e: len(e.all_keys()))
+    w.ctl.select(el)
+    props = w.inspector.props
+    bar = props.verticalScrollBar()
+    assert bar.maximum() > 0
+    bar.setValue(bar.maximum())
+    pos = bar.value()
+    (sec, key), (_item, editor, _src) = list(props._rows.items())[-1]
+    props._edited(sec, key, "1" if editor.value() != "1" else "2") if hasattr(editor, "value") else \
+        props._edited(sec, key, "1")
+    _render(qtbot, w)
+    assert w.ctl.selected is not None and w.ctl.selected is not el     # re-rendered element, same id
+    assert bar.value() == min(pos, bar.maximum()) and bar.value() > 0, (bar.value(), pos, bar.maximum())

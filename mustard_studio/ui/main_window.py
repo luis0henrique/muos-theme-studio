@@ -11,7 +11,7 @@ from PySide6.QtCore import QByteArray, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QImage
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFileDialog, QFormLayout, QTabWidget,
                                QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu,
-                               QMessageBox, QPushButton, QSizePolicy, QStackedWidget, QToolBar, QVBoxLayout,
+                               QMessageBox, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QToolBar, QVBoxLayout,
                                QWidget)
 
 from .. import __version__
@@ -183,7 +183,6 @@ class MainWindow(QMainWindow):
         self.screen_panel.switch("carousel")
 
     # -------------------------------------------------------------- workspaces
-    SIMPLE_ONLY = ("d_simple_left", "d_simple_right")
 
     def _state_key(self, workspace: str) -> str:
         return "window_state" if workspace == "advanced" else f"window_state_{workspace}"
@@ -206,10 +205,12 @@ class MainWindow(QMainWindow):
             self.restoreState(self._default_state)
             for d in self._docks():
                 d.setVisible(d.objectName() not in ("dock_simple_left", "dock_simple_right"))
-        for name in self.SIMPLE_ONLY:
-            getattr(self, name).setVisible(simple)
-        if simple:
-            self.d_inspector.show()
+        self._place_inspector(simple)
+        for d in self._docks():
+            if d.objectName() in ("dock_simple_left", "dock_simple_right"):
+                d.setVisible(simple)
+            elif simple:
+                d.hide()
         self.preview_bar2.setVisible(not simple)
         for a in self._advanced_tools:
             if simple:
@@ -218,23 +219,35 @@ class MainWindow(QMainWindow):
                 self.main_toolbar.insertAction(self._ws_sep, a)
         self.a_simple.setChecked(simple)
         self.a_advanced.setChecked(not simple)
+        self._hide_stale_tab_bars()
         self.canvas_header.setVisible(True)
 
     def _simple_default_layout(self) -> None:
         for d in self._docks():
-            d.setVisible(d.objectName() in ("dock_simple_left", "dock_simple_right", "dock_inspector"))
-        for d in self._docks():
+            d.setVisible(d.objectName() in ("dock_simple_left", "dock_simple_right"))
             if d.isVisible() and d.isFloating():
                 d.setFloating(False)
-        for d in self._docks():
-            self.removeDockWidget(d)           # out of every tab group; Advanced restores its own layout
-        self.addDockWidget(Qt.LeftDockWidgetArea, self.d_simple_left)
-        self.addDockWidget(Qt.RightDockWidgetArea, self.d_simple_right)
-        self.splitDockWidget(self.d_simple_right, self.d_inspector, Qt.Vertical)
-        for d in (self.d_simple_left, self.d_simple_right, self.d_inspector):
-            d.show()
         self.resizeDocks([self.d_simple_left, self.d_simple_right], [290, 380], Qt.Horizontal)
-        self.resizeDocks([self.d_simple_right, self.d_inspector], [210, 600], Qt.Vertical)
+        self.simple_split.setSizes([170, 700])
+
+    def _hide_stale_tab_bars(self) -> None:
+        """Qt can leave a dock tab bar on screen when every dock in that tab group is hidden."""
+        from PySide6.QtWidgets import QTabBar
+        shown = {d.windowTitle() for d in self._docks() if d.isVisible()}
+        for tb in self.findChildren(QTabBar, options=Qt.FindDirectChildrenOnly):
+            titles = {tb.tabText(i) for i in range(tb.count())}
+            if titles and len(titles & shown) < 2:
+                tb.hide()
+
+    def _place_inspector(self, simple: bool) -> None:
+        """One Properties Inspector: under the Screen panel in Simple, its own dock in Advanced."""
+        if simple and self.inspector.parent() is not self.simple_split:
+            self.d_inspector.setWidget(None)
+            self.simple_split.addWidget(self.inspector)
+            self.simple_split.setSizes([170, 700])
+        elif not simple and self.d_inspector.widget() is not self.inspector:
+            self.d_inspector.setWidget(self.inspector)
+        self.inspector.show()
 
     def _dock(self, title: str, widget: QWidget, area, name: str) -> QDockWidget:
         d = QDockWidget(title, self)
@@ -277,7 +290,10 @@ class MainWindow(QMainWindow):
         self.d_simple_left = self._dock("Screens and features", self.simple_left, Qt.LeftDockWidgetArea,
                                         "dock_simple_left")
         self.screen_panel = ScreenPanel(self.ctl)
-        self.d_simple_right = self._dock("Screen", self.screen_panel, Qt.RightDockWidgetArea, "dock_simple_right")
+        self.simple_split = QSplitter(Qt.Vertical)
+        self.simple_split.setChildrenCollapsible(False)
+        self.simple_split.addWidget(self.screen_panel)
+        self.d_simple_right = self._dock("Screen", self.simple_split, Qt.RightDockWidgetArea, "dock_simple_right")
         self.splitDockWidget(self.d_explorer, self.d_assets, Qt.Vertical)
         self.tabifyDockWidget(self.d_explorer, self.d_features)
         self.d_explorer.raise_()
@@ -301,18 +317,12 @@ class MainWindow(QMainWindow):
         f.setContentsMargins(8, 6, 8, 6)
         f.setVerticalSpacing(5)
 
-        def note(text):
-            lb = QLabel(text)
-            lb.setWordWrap(True)
-            set_tone(lb, "dim")
-            return lb
-
         def heading(text):
             lb = QLabel(f"<b>{text}</b>")
             lb.setWordWrap(True)
             return lb
-        f.addRow(note("These mirror the user's Customisation settings on the device. They change the preview "
-                      "only; nothing is written to the theme."))
+        w.setToolTip("The user's Customisation settings on the device. They change the preview only; "
+                     "nothing is written to the theme.")
         ds = self.ctl.device_settings
         f.addRow(heading("Resolution scaling (MustardOS Display settings)"))
         ts = QComboBox()

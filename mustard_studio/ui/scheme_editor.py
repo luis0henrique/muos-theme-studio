@@ -171,8 +171,8 @@ class SchemeEditor(QWidget):
             return
         layers = r.layers(self.ctl.module)
         chain = " → ".join(l.path for l in layers) or "(no scheme files: built-in defaults)"
-        self.layers_label.setText(f"Screen <b>{self.ctl.module}</b> at <b>{r.choice.dim}</b>; "
-                                  f"layers (later wins): {chain}")
+        self.layers_label.setText(f"<b>{self.ctl.module}</b> · {r.choice.dim} · {len(layers)} file(s)")
+        self.layers_label.setToolTip(f"Files read for this screen, later wins:<br>{chain}")
         if self.ctl.module != self._last_module:
             self._last_module = self.ctl.module
             self._load_section()
