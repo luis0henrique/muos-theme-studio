@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import io
+import re
 from dataclasses import dataclass
 
 from .constants import ALL_RESOLUTION_NAMES, GLYPH_FORMATS, KNOWN_MODULES, module_title
 
 IMAGE_EXTS = {"png", "jpg", "jpeg", "bmp", "gif", "webp", "svg", "tga", "qoi", "pcx", "tif", "tiff", "ico"}
+
+MUSIC_FORMATS = ["ogg", "mp3", "flac", "opus", "wav"]
 
 # formats MustardOS accepts per role (images doc + frontend lookups)
 ROLE_FORMATS = {
@@ -21,6 +24,10 @@ ROLE_FORMATS = {
     "video": ["mp4"],
     "font": ["ttf", "otf", "ttc", "pcf", "bdf", "bin"],
     "sound": ["wav"],
+    "music": MUSIC_FORMATS,
+    "pack": ["png"],            # in-game overlays: overlay/<battery|bright|volume>/
+    "cellart": ["png"],
+    "mascot": ["png"],
     "screen": ["png"],          # reboot.png / shutdown.png / kiosk.png / screensaver.png
 }
 
@@ -64,7 +71,25 @@ class AssetInfo:
             return f"Catalogue artwork ({self.module}) '{self.element}'"
         if self.role == "screen":
             return f"Full-screen image '{self.element}'{res}"
+        if self.role == "music":
+            return "Background music"
+        if self.role == "pack":
+            return f"In-game {self.module} overlay, " + ("fallback" if self.element == "default"
+                                                        else f"step {self.element}")
+        if self.role == "cellart":
+            return f"Card art for {screen}, item '{self.element}'{' (focused)' if self.focused else ''}{res}"
+        if self.role == "mascot":
+            return f"Mascot for {screen}, frame '{self.element}'{res}"
+        if self.role == "splash":
+            return f"{self.element.capitalize()} screen colours" + (f" for '{self.module}'" if self.module else "")
+        if self.role == "led":
+            return f"LED setting '{self.element}'" + (f" for '{self.module}'" if self.module else "")
+        if self.role == "lab":
+            return "Theme Lab setting, saved by the device (kept unchanged)"
         return "Theme file"
+
+
+_SPLASH = re.compile(r"(?:alternate/([^/]+)_)?(bootlogo|reboot|shutdown)\.json", re.I)
 
 
 def classify(rel: str) -> AssetInfo:
@@ -80,6 +105,8 @@ def classify(rel: str) -> AssetInfo:
         return info
     head = parts[0].lower()
     if head == "image":
+        if len(parts) >= 3 and parts[1].lower() not in ("wall", "static", "grid", "overlay", "menu"):
+            info.language, parts = parts[1], [parts[0]] + parts[2:]      # image/<Language>/...
         if len(parts) >= 3 and parts[1] == "wall":
             if ext == "mp4":
                 info.role, info.module = "video", stem
@@ -91,11 +118,18 @@ def classify(rel: str) -> AssetInfo:
             info.role, info.module = parts[1], parts[2]
             info.element = stem[:-8] if stem.endswith("_focused") else stem
             info.focused = stem.endswith("_focused")
+        elif len(parts) >= 4 and parts[1] == "menu":
+            info.module = parts[2]
+            if stem == "mascot" or parts[3] in ("mascot", "walk_left", "walk_right"):
+                info.role, info.element = "mascot", "/".join(parts[3:])[:-len(ext) - 1]
+            else:
+                info.role, info.focused = "cellart", stem.endswith("_focused")
+                info.element = stem[:-8] if info.focused else stem
         elif name.lower() == "bootlogo.bmp" or stem.lower() == "bootlogo":
             info.role = "bootlogo"
         elif name.lower() == "background.mp4":
             info.role = "video"
-        elif len(parts) == 2 and stem.lower() in ("reboot", "shutdown", "kiosk", "screensaver", "none_box",
+        elif len(parts) == 2 and stem.lower() in ("reboot", "shutdown", "kiosk", "screensaver", "none_box", "charge",
                                                    "none_preview", "overlay"):
             info.role, info.element = ("overlay" if stem.lower() == "overlay" else "screen"), stem
         elif len(parts) >= 3 and parts[1] == "overlay":
@@ -114,6 +148,18 @@ def classify(rel: str) -> AssetInfo:
         info.module = "" if stem == "default" else stem
     elif head == "sound":
         info.role, info.element = "sound", stem
+    elif head == "music":
+        info.role, info.element = "music", stem
+    elif head == ".lab":
+        info.role, info.element = "lab", name
+    elif head == "overlay" and len(parts) == 3 and parts[1].lower() in ("battery", "bright", "volume"):
+        info.role, info.module, info.element = "pack", parts[1].lower(), stem.rpartition("_")[2]
+    elif head == "rgb" and len(parts) == 2:
+        info.role, info.element = "led", name
+    elif head == "alternate" and len(parts) == 4 and parts[1].lower() == "rgb":
+        info.role, info.module, info.element = "led", parts[2], name
+    elif ext == "json" and (m := _SPLASH.fullmatch("/".join(parts))):
+        info.role, info.module, info.element = "splash", m.group(1) or "", m.group(2).lower()
     elif name.lower() == "preview.png" or (name.lower().startswith("preview.") and ext == "png"):
         info.role = "preview"
     elif head == "catalogue" and len(parts) >= 3:
@@ -156,6 +202,15 @@ def suggest_path(role: str, module: str = "", element: str = "", resolution: str
         return f"catalogue/{catalogue}/grid/{res}{element or 'default'}{suffix}.png"
     if role == "screen":
         return f"{pre}image/{element or 'reboot'}.png"
+    if role == "music":
+        return f"music/{element or 'track'}.{ext}"
+    if role == "pack":
+        kind = module if module in ("battery", "bright", "volume") else "battery"
+        return f"overlay/{kind}/{kind + '_' + element if element.isdigit() else 'default'}.png"
+    if role == "cellart":
+        return f"{pre}image/menu/{module if module != 'default' else 'muxlaunch'}/{element or 'explore'}{suffix}.png"
+    if role == "mascot":
+        return f"{pre}image/menu/{module if module != 'default' else 'muxlaunch'}/{element or 'mascot'}.png"
     return f"{pre}{element}.{ext}"
 
 

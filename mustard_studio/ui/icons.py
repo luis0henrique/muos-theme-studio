@@ -39,6 +39,8 @@ ACTION_ICONS = {
     "act_fontmanager": "typography", "act_glyphbrowser": "icons", "act_batchrename": "forms",
     "act_resourceinspector": "list-search", "act_comparewithscreenshot": "git-compare",
     "act_editassetsmuxzip": "file-zip", "act_playinterfacesound": "volume", "act_documentation": "book",
+    "act_bootandpowerscreens": "power", "act_backgroundmusic": "music", "act_ingameoverlays": "battery-2",
+    "act_ledcolours": "bulb", "act_nextrandomwallpaper": "arrows-shuffle",
     "act_mustardosthemedocsonline": "world-www", "act_keyboardshortcuts": "keyboard", "act_about": "info-circle",
 }
 

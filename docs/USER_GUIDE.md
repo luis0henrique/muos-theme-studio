@@ -124,6 +124,22 @@ nothing half-written. Errors are reported in a dialog and the editor returns to 
 - **Fonts**: *Tools → Font Manager* shows the exact file MustardOS will use for each screen and area. `.bin`
   fonts have a fixed size.
 
+## Boot screens, music, overlays and LEDs
+
+In **Simple**, open the section in *Theme features* and choose **Edit** (or **+ Add** when the theme has none). In
+**Advanced**, double-click the feature, or use the *Tools* menu. Nothing changes until you choose OK, and one Undo
+takes it all back.
+
+- **Boot and Power Screens**: the picture stays its own size, centred over the background colours.
+  *Colours for* chooses between the whole theme and the alternative you are previewing.
+- **Background Music**: MustardOS plays the tracks in random order when the user picks theme music.
+- **In-game Overlays**: one picture per battery, brightness or volume step. Double-click to add or replace,
+  right-click to remove.
+- **LED Colours**: used when the device's LED mode is set to Theme.
+
+*Device Settings* (Advanced) can also show video wallpapers and another language's pictures. If the theme picks a
+random wallpaper, *View → Next Random Wallpaper* shows the others.
+
 ## Scheme Editor
 
 - **Readable names.** Properties are shown as “Help Background Alpha” instead of

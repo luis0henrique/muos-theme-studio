@@ -6,8 +6,10 @@ import os
 import zipfile
 from dataclasses import dataclass, field
 
+from .assets import MUSIC_FORMATS, classify
 from .constants import (ALL_RESOLUTION_NAMES, GLYPH_FORMATS, RESOLUTION_NAMES, RESOLUTION_SUBFOLDERS,
                         THEME_FOLDERS)
+from .json_document import JsonDocument
 from .ini_document import IniDocument
 from .project import ThemeProject
 from .scheme_schema import LEGACY_KEYS, load_schema, parse_device_value
@@ -224,6 +226,14 @@ def validate(project: ThemeProject) -> ValidationReport:
                 rep.add("error", "format", "bootlogo.bmp is not a BMP file.", f)
         if "sound" in parts[:-1] and ext not in ("wav",):
             rep.add("info", "format", f"Interface sounds are .wav files; .{ext} may not play.", f)
+        if len(parts) == 2 and parts[0] == "music" and not name.startswith(".") and ext not in MUSIC_FORMATS:
+            rep.add("warning", "format", f"MustardOS does not play .{ext} music "
+                                         f"({', '.join(MUSIC_FORMATS)}).", f)
+        if classify(f).role == "splash":
+            try:
+                JsonDocument.from_bytes(project.read_bytes(f))
+            except ValueError as exc:
+                rep.add("error", "format", f"Not valid JSON ({exc}); MustardOS uses a black background instead.", f)
         if ext in ("png", "jpg", "jpeg", "bmp") and size > MAX_IMAGE_BYTES:
             rep.add("warning", "size", f"Large image ({size // 1024} KiB) - slow to load on handhelds.", f)
         if ext == "png":

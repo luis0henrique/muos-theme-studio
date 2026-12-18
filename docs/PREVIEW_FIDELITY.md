@@ -56,9 +56,12 @@ time and battery level), the size of glyphs that depend on user settings, and an
 | `.ttf` metrics | Line height comes from Qt (ascent + descent); LVGL's tiny_ttf can differ by 1–2 px |
 | Kerning in `.bin` fonts | Ignored (the reference fonts carry no kerning table) |
 | Label scrolling / animations | Static frame; long text is elided or wrapped according to the long mode |
-| Video wallpapers | The static fallback is shown and the video is noted |
+| Video wallpapers | The static wallpaper is shown, or the video's first frame with *Video wallpapers* on in Device Settings; no motion |
+| Random wallpapers | One candidate at a time; *View → Next Random Wallpaper* shows the next |
+| Card art and mascot | Drawn in free layouts; the mascot shows its first frame without bounce, walking or movement |
+| Boot screens | The editor composes the picture at its own size; a user's splash scaling setting is not simulated |
 | Box art and catalogue | Placeholder box art; catalogue art comes from the theme's `catalogue/` folder or `assets.muxzip` |
-| Newer frontend features | Menu styles, `layout/*.json` free placement, 3-D list transforms and mascots are not rendered |
+| Newer frontend features | Menu styles and 3-D transforms are not rendered |
 | User overrides and colour settings | `MUOS/theme/override` and the user's custom colours are outside the theme and not applied |
 | Settings screens | Configuration and Information are shown as plain lists; individual sub-screens are not simulated |
 | Keyboard, passcode, charging, verbose boot, volume bar | Their keys are editable but these screens are not previewed |

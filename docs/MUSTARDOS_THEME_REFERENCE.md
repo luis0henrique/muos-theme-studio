@@ -131,8 +131,23 @@ first. Sizes come from `[font] FONT_*_SIZE`; `0` means the device default: 20 px
   `muxcustom.c` **extracts over the theme folder** when it is selected. The editor previews it as a read-only
   overlay of files.
 - `active.txt` holds the name of the default alternative. Only the first line is read and `\r` is removed.
-- `alternate/rgb/<Name>/` holds the RGB lighting configuration for that alternative.
-- The official Grid themes also ship `<Name>_bootlogo.json`, which the editor preserves.
+- `alternate/rgb/<Name>/` holds the LED colours for that alternative. Once a theme has `active.txt`, the root
+  `rgb/` folder is never read (`murgb.c get_theme_rgb_path`). Only `colour_l` and `colour_r` are used; brightness
+  comes from the user's setting, and the shipped `bright`, `mode` and `rgbconf.sh` are not read.
+- `alternate/<Name>_<role>.json` replaces the root `<role>.json` (bootlogo, reboot, shutdown); they are not merged.
+
+### 8.1 Boot and power screens (`internal/script/var/theme.sh`, checked 2026-12-18)
+
+- Boot logo: `image/bootlogo.png`, then `.bmp`, in the resolution folder, then in the root. A BMP is copied as it
+  is. Reboot and shutdown accept only PNG and also look in `image/<Language>/`.
+- A PNG is drawn at its own size, centred over `background_colour` → `background_gradient_colour` (vertical).
+  `png_recolour` is blended in by `png_recolour_alpha × 100 / 255` whole percent.
+
+### 8.2 Music and random wallpapers
+
+- `music/`: files directly inside the folder (ogg, mp3, flac, opus, wav), random order (`audio.c`).
+- `RANDOM_BACKGROUND = 1` picks only numbered files, `<screen>.<number>.png` then `default.<number>.png`, in the
+  resolution folder first (`image.c`). A wallpaper for the highlighted item still wins.
 
 ## 9. Formats
 
@@ -144,7 +159,7 @@ first. Sizes come from `[font] FONT_*_SIZE`; `0` means the device default: 20 px
 ## 10. Version differences observed
 
 - The current frontend also reads `theme.json`, menu-style and per-module layout JSON. The editor reads and
-  edits `theme.json` and alternative `.json` files and lists the others as unsupported.
+  edits `theme.json`, alternative `.json` and free-layout files. Menu styles are not drawn yet.
 - Grid images now fall back to glyphs. The Coffee.Time screenshot (older release) shows no grid icons, but on
   the current frontend its `glyph/muxlaunch/*.png` icons will appear inside the transparent grid cells.
 - The keys `META_CUT`, `COUNTER_ENABLED`, `PANEL_WIDTH` and `OVERLAY_IMAGE` from older themes are ignored by

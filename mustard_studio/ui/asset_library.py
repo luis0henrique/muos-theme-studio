@@ -16,7 +16,8 @@ from .theme_colours import hex as tone_hex, set_tone
 CATEGORIES = [("all", "All resources"), ("wall", "Wallpapers"), ("static", "Static artwork"),
               ("grid", "Grid images"), ("glyph", "Glyphs"), ("font", "Fonts"), ("sound", "Sounds"),
               ("video", "Video"), ("catalogue", "Catalogue art"), ("bootlogo", "Boot logos"),
-              ("preview", "Previews"), ("screen", "Full-screen images"), ("other", "Other")]
+              ("preview", "Previews"), ("screen", "Full-screen images"), ("overlay", "Screen overlays"),
+              ("pack", "In-game overlays"), ("music", "Music"), ("cellart", "Card art"), ("mascot", "Mascot"), ("other", "Other")]
 
 
 class AssetList(QListWidget):

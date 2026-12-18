@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable
 
+from .assets import MUSIC_FORMATS
 from .constants import ALL_RESOLUTION_NAMES, SOUND_NAMES
 from .versions import NEWEST
 
@@ -32,7 +33,7 @@ USED, UNUSED, PROBLEM = "used", "unused", "problem"
 MARKS = {USED: "●", UNUSED: "○", PROBLEM: "⚠"}
 
 GRID_SCREENS = ["muxlaunch", "muxapp", "muxplore", "muxcollect", "muxhistory", "muxinstall"]
-MUSIC_EXT = (".ogg", ".mp3", ".flac", ".opus", ".wav")
+MUSIC_EXT = tuple(f".{e}" for e in MUSIC_FORMATS)
 IMAGE_EXT = (".png", ".svg", ".jpg", ".jpeg", ".webp", ".bmp")
 
 
@@ -114,7 +115,7 @@ def _wallpapers(s: Scan) -> FeatureState:
 
 def _video_wallpaper(s: Scan) -> FeatureState:
     hits = s.find(lambda r: r.endswith(".mp4") and (r.startswith("image/wall/") or r == "image/background.mp4"))
-    return _used(hits, _count(len(hits), "video") + " · preview shows no motion") if hits else FeatureState()
+    return _used(hits, _count(len(hits), "video") + " · preview shows a still frame") if hits else FeatureState()
 
 
 def _random_wallpaper(s: Scan) -> FeatureState:
@@ -184,12 +185,14 @@ def _catalogue(s: Scan) -> FeatureState:
 
 
 def _cell_art(s: Scan) -> FeatureState:
-    hits = s.find(lambda r: r.startswith("image/menu/") and "mascot" not in r and r.endswith(IMAGE_EXT))
+    hits = s.find(lambda r: r.startswith("image/menu/") and r.count("/") == 3 and r.endswith(".png")
+                  and not r.endswith("/mascot.png"))
     return _used(hits, _count(len(hits), "image")) if hits else FeatureState()
 
 
 def _mascot(s: Scan) -> FeatureState:
-    hits = s.find(lambda r: r.startswith("image/menu/") and "mascot" in r)
+    hits = s.find(lambda r: r.startswith("image/menu/")
+                  and re.search(r"/(mascot|walk_left|walk_right)[./]", r) is not None)
     return _used(hits, _count(len(hits), "frame")) if hits else FeatureState()
 
 
@@ -288,7 +291,7 @@ def _sounds(s: Scan) -> FeatureState:
 
 
 def _music(s: Scan) -> FeatureState:
-    hits = s.find(lambda r: r.startswith("music/") and r.endswith(MUSIC_EXT))
+    hits = s.find(lambda r: r.startswith("music/") and r.count("/") == 1 and r.endswith(MUSIC_EXT))
     return _used(hits, _count(len(hits), "track")) if hits else FeatureState()
 
 
@@ -377,7 +380,8 @@ FEATURES: list[Feature] = [
             "A picture drawn over the whole screen (image/overlay.png), turned on by [misc] IMAGE_OVERLAY.",
             _overlay_image),
     Feature("video_wallpaper", "Video wallpapers", "Appearance",
-            "MP4 backgrounds, shown when the user enables video wallpapers.", _video_wallpaper, editable=False),
+            "MP4 backgrounds, shown when the user enables video wallpapers (image/wall/<screen>.mp4).",
+            _video_wallpaper),
     Feature("random_wallpaper", "Random wallpaper", "Appearance",
             "Picks a random matching wallpaper each session ([misc] RANDOM_BACKGROUND).", _random_wallpaper),
     Feature("language_images", "Language-specific images", "Appearance",
@@ -406,13 +410,12 @@ FEATURES: list[Feature] = [
     Feature("sounds", "Interface sounds", "Sound and music", "Clicks and chimes for navigation (sound/<name>.wav).",
             _sounds),
     Feature("music", "Background music", "Sound and music",
-            "Music played when the user picks theme music (music/).", _music, editable=False),
+            "Music played when the user picks theme music (music/).", _music),
     Feature("boot_logo", "Boot logo", "Boot and power", "The picture shown while the device starts.", _boot_logo),
     Feature("power_images", "Reboot and shutdown images", "Boot and power",
             "Pictures shown while the device restarts or turns off.", _power_images),
     Feature("splash_colours", "Splash colours", "Boot and power",
-            "Background colours behind the boot, reboot and shutdown pictures (bootlogo.json...).", _splash_colours,
-            editable=False),
+            "Background colours behind the boot, reboot and shutdown pictures (bootlogo.json...).", _splash_colours),
     Feature("alternatives", "Alternatives", "Variants and extras",
             "Colour variants the user can switch between on the device (alternate/).", _alternatives),
     Feature("resolutions", "Resolutions", "Variants and extras",
@@ -420,9 +423,8 @@ FEATURES: list[Feature] = [
     Feature("preview_images", "Theme picker previews", "Variants and extras",
             "Screenshots shown in the device's theme picker (preview.png).", _preview_images),
     Feature("overlay_packs", "In-game overlays", "Variants and extras",
-            "Battery, brightness and volume indicators shown over games (overlay/).", _overlay_packs, editable=False),
-    Feature("leds", "LED colours", "Variants and extras", "Colours for devices with RGB lights (rgb/).", _leds,
-            editable=False),
+            "Battery, brightness and volume indicators shown over games (overlay/).", _overlay_packs),
+    Feature("leds", "LED colours", "Variants and extras", "Colours for devices with RGB lights (rgb/).", _leds),
     Feature("theme_lab", "Theme Lab settings", "Variants and extras",
             "Settings saved by the device's own Theme Lab (.lab/); kept unchanged.", _theme_lab, editable=False),
 ]

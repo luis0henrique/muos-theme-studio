@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -144,6 +145,7 @@ class ThemeResolver:
         self.forced_resolution = forced_resolution
         self.theme_scaling = theme_scaling
         self.language = language
+        self.random_pick = 0            # which picture a random wallpaper shows (the device picks one per session)
         self.bundled_theme = bundled_theme if bundled_theme and Path(bundled_theme).is_dir() else None
         self.schema = load_schema()
         self.alternative = alternative if alternative is not None else self.active_alternative()
@@ -469,7 +471,25 @@ class ThemeResolver:
         hit = self.element_image(program, "wall", art_element, "default", "png")
         if hit:
             return hit
+        if self.value(program, "misc", "RANDOM_BACKGROUND", 0) == 1:
+            for ext in ("png", "svg"):
+                choices = self.random_wallpapers(program, ext)
+                if choices:
+                    return choices[self.random_pick % len(choices)]
+                if self.image_specifics(program, "wall", ext):
+                    break
         return self.image_specifics(program, "wall", "png") or self.image_specifics(program, "wall", "svg")
+
+    def random_wallpapers(self, program: str, ext: str = "png") -> list[str]:
+        """Numbered wallpapers MustardOS picks from: image/wall/<screen>.<number>.<ext>, else default.<number>."""
+        files = self.project.indexed_files() + [f"<muxalt:{self.view.muxalt_name}>/{f}" for f in self.view.muxalt]
+        for dim in self._dims():
+            for name in (program, "default"):
+                pat = re.compile(re.escape(f"{dim}image/wall/{name}.") + r"\d+" + re.escape(f".{ext}"))
+                hits = [f for f in files if pat.fullmatch(f.split(">/", 1)[-1])]
+                if hits:
+                    return sorted(hits)
+        return []
 
     def video_wallpaper(self, program: str) -> str | None:
         for dim in self._dims():

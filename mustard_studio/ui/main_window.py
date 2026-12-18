@@ -45,6 +45,7 @@ from .tasks import TaskManager, TaskStatusWidget
 from .theme_colours import set_tone
 from .validation_panel import ValidationPanel
 from .features_panel import FeaturesPanel
+from .media import VideoFrames
 from .simple import ScreenPanel, SimpleSidebar
 
 DOCS_ONLINE = "https://muos.dev/themes/structure"
@@ -166,6 +167,33 @@ class MainWindow(QMainWindow):
     FEATURE_ADD = {"alternatives": "manage_alternatives", "resolutions": "_add_resolution",
                    "grid": "_add_grid", "carousel": "_add_carousel", "free_layout": "_add_free_layout",
                    "highlight_zoom": "_add_highlight_zoom"}
+    # features with an editor of their own: "Edit" in Simple, double-click in the Theme Features panel
+    FEATURE_EDIT = {"boot_logo": "edit_splash", "power_images": "_edit_power", "splash_colours": "edit_splash",
+                    "music": "edit_music", "overlay_packs": "edit_overlay_packs", "leds": "edit_leds"}
+    FEATURE_ADD |= FEATURE_EDIT
+
+    def edit_feature(self, feature_id: str) -> None:
+        if self.ctl.project and not self.ctl.busy and feature_id in self.FEATURE_EDIT:
+            getattr(self, self.FEATURE_EDIT[feature_id])()
+
+    def edit_splash(self, role: str = "bootlogo") -> None:
+        from .dialogs.extras import SplashDialog
+        SplashDialog(self.ctl, role, self).exec()
+
+    def _edit_power(self) -> None:
+        self.edit_splash("reboot")
+
+    def edit_music(self) -> None:
+        from .dialogs.extras import MusicDialog
+        MusicDialog(self.ctl, self).exec()
+
+    def edit_overlay_packs(self) -> None:
+        from .dialogs.extras import OverlayPackDialog
+        OverlayPackDialog(self.ctl, self).exec()
+
+    def edit_leds(self) -> None:
+        from .dialogs.extras import LedDialog
+        LedDialog(self.ctl, self).exec()
 
     def add_feature(self, feature_id: str) -> None:
         slot = self.FEATURE_ADD.get(feature_id)
@@ -285,6 +313,8 @@ class MainWindow(QMainWindow):
         self.d_explorer = self._dock("Project Explorer", self.explorer, Qt.LeftDockWidgetArea, "dock_explorer")
         self.d_assets = self._dock("Asset Library", self.assets, Qt.LeftDockWidgetArea, "dock_assets")
         self.features = FeaturesPanel(self.ctl)
+        self.features.editors = set(self.FEATURE_EDIT)
+        self.features.editFeature.connect(self.edit_feature)
         self.d_features = self._dock("Theme Features", self.features, Qt.LeftDockWidgetArea, "dock_features")
         self.d_inspector = self._dock("Properties Inspector", self.inspector, Qt.RightDockWidgetArea,
                                       "dock_inspector")
@@ -296,7 +326,8 @@ class MainWindow(QMainWindow):
         self.colours = ColourEditorPanel(self.ctl)
         self.d_colours = self._dock("Colour Editor", self.colours, Qt.RightDockWidgetArea, "dock_colours")
         # Simple workspace (docs/mockups/simple_workspace.html)
-        self.simple_left = SimpleSidebar(self.ctl, addable=set(self.FEATURE_ADD))
+        self.simple_left = SimpleSidebar(self.ctl, addable=set(self.FEATURE_ADD), editors=set(self.FEATURE_EDIT))
+        self.simple_left.editFeature.connect(self.edit_feature)
         self.simple_left.addFeature.connect(self.add_feature)
         self.d_simple_left = self._dock("Screens and features", self.simple_left, Qt.LeftDockWidgetArea,
                                         "dock_simple_left")
@@ -355,6 +386,17 @@ class MainWindow(QMainWindow):
                                                    self.ctl.previewChanged.emit()))
         f.addRow("Background scaling", bs)
         self._scaling_widgets = (ts, bs)
+        vw = QCheckBox()
+        vw.setToolTip("Shows the first frame of a video wallpaper, as if the user had turned videos on.")
+        vw.toggled.connect(lambda v: (setattr(ds, "video_wallpaper", v), self.ctl.previewChanged.emit()))
+        self._video_check = vw
+        f.addRow("Video wallpapers", vw)
+        self.language_combo = QComboBox()
+        self.language_combo.setToolTip("Device language. The theme's own pictures and fonts for it are used.")
+        self.language_combo.currentIndexChanged.connect(
+            lambda _i: self.ctl.set_language(self.language_combo.currentData()))
+        f.addRow("Language", self.language_combo)
+        self._fill_languages()
         f.addRow(heading("Interface"))
 
         def glyph_combo(attr):
@@ -395,6 +437,21 @@ class MainWindow(QMainWindow):
         area.setWidgetResizable(True)
         area.setFrameShape(QScrollArea.NoFrame)
         return area
+
+    def _fill_languages(self) -> None:
+        from ..core.extras import theme_languages
+        langs = theme_languages(self.ctl.project) if self.ctl.project else ["English"]
+        c = self.language_combo
+        if [c.itemData(i) for i in range(c.count())] == langs:
+            return
+        c.blockSignals(True)
+        c.clear()
+        for lang in langs:
+            c.addItem(lang, lang)
+        c.setCurrentIndex(max(0, c.findData(self.ctl.language)))
+        c.setEnabled(len(langs) > 1)
+        c.blockSignals(False)
+        self.ctl.set_language(c.currentData())
 
     def _act(self, text, slot=None, shortcut=None, name=None, checkable=False, tip=None) -> QAction:
         a = QAction(text, self)
@@ -483,6 +540,12 @@ class MainWindow(QMainWindow):
         self.a_resinspect = A("&Resource Inspector…", lambda: ResourceInspectorDialog(self.ctl, self).exec())
         self.a_compare = A("Compare with &Screenshot…", self.compare_screenshot)
         self.a_muxzip = A("Edit assets.&muxzip…", self.edit_muxzip)
+        self.a_splash = A("B&oot and Power Screens…", lambda: self.edit_splash())
+        self.a_music = A("Background &Music…", lambda: self.edit_music())
+        self.a_packs = A("&In-game Overlays…", lambda: self.edit_overlay_packs())
+        self.a_leds = A("&LED Colours…", lambda: self.edit_leds())
+        self.a_random = A("Next Random &Wallpaper", lambda: self.ctl.next_random_wallpaper(),
+                          tip="Show another of the theme's numbered wallpapers")
         self.a_play = A("Play Interface &Sound…", self.play_sound)
         self.a_docs = A("&Documentation", self.show_docs, QKeySequence.HelpContents)
         self.a_online = A("MustardOS Theme Docs (online)", lambda: QDesktopServices.openUrl(QUrl(DOCS_ONLINE)))
@@ -533,6 +596,7 @@ class MainWindow(QMainWindow):
             m.addAction(a)
         m.addSeparator()
         m.addAction(self.a_mode)
+        m.addAction(self.a_random)
         m.addSeparator()
         m.addAction(self.a_simple)
         m.addAction(self.a_advanced)
@@ -557,6 +621,9 @@ class MainWindow(QMainWindow):
         m = mb.addMenu("&Tools")
         for a in (self.a_assetmgr, self.a_schemeed, self.a_fonts, self.a_glyphs, self.a_colours, self.a_batch,
                   self.a_resinspect, self.a_muxzip, self.a_compare, self.a_play):
+            m.addAction(a)
+        m.addSeparator()
+        for a in (self.a_splash, self.a_music, self.a_packs, self.a_leds):
             m.addAction(a)
         m = mb.addMenu("&Help")
         for a in (self.a_docs, self.a_online, self.a_keys, self.a_about):
@@ -744,6 +811,10 @@ class MainWindow(QMainWindow):
         c.dirtyChanged.connect(self._dirty_changed)
         c.selectionChanged.connect(self._sel_changed)
         c.previewChanged.connect(self._preview_changed)
+        c.contentChanged.connect(lambda ev: self._fill_languages() if ev.kind != "content" else None)
+        self.videos = VideoFrames(self)
+        self.videos.ready.connect(self.canvas.schedule_render)
+        c.render_options.video_frame = lambda ref: self.videos.frame(c.project, ref) if c.project else None
         c.modeChanged.connect(self._mode_changed)
         c.message.connect(lambda m: self.statusBar().showMessage(m, 5000))
         c.shadowedWrite.connect(self._shadowed_write)
@@ -1076,6 +1147,7 @@ class MainWindow(QMainWindow):
         self._syncing = True
         self._fill_preview_combos()
         self._syncing = False
+        self._fill_languages()
         self._update_enabled()
 
     def _fill_preview_combos(self) -> None:
@@ -1186,6 +1258,7 @@ class MainWindow(QMainWindow):
             self.s_device.setText("")
             self.s_screen.setText("")
             return
+        self.a_random.setEnabled(r.value(self.ctl.module, "misc", "RANDOM_BACKGROUND", 0) == 1)
         ch = r.choice
         scaled = "" if ch.scale_x == 1 and ch.scale_y == 1 else f" (scaled ×{min(ch.scale_x, ch.scale_y):.2f})"
         self.s_device.setText(f"{r.device_w}×{r.device_h} → theme {ch.dim}{scaled}")

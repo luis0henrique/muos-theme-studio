@@ -25,9 +25,10 @@ FOCUS_ZOOM_DEFAULT = 110
 ANIMATION_TIME_DEFAULT = 200
 
 # per-entry keys the editor draws; the rest are kept in the file and listed as "not shown in the preview"
-PREVIEWED = {"x", "y", "w", "h", "radius", "radius_pct", "glyph", "opacity", "angle", "label", "border", "shadow"}
+PREVIEWED = {"x", "y", "w", "h", "radius", "radius_pct", "glyph", "opacity", "angle", "label", "border", "shadow", "art",
+             "mascot", "mascot_scale", "mascot_side", "mascot_offset", "mascot_nudge"}
 NOT_PREVIEWED = {"rotate_x", "rotate_y", "depth", "perspective", "reflect", "slant", "text", "text_size", "text_x",
-                 "text_y", "text_angle", "text_bg", "art", "label_width", "label_gap", "mascot", "motion"}
+                 "text_y", "text_angle", "text_bg", "label_width", "label_gap", "mascot_bounce", "motion"}
 
 
 def is_layout_section(section: str) -> bool:
@@ -125,6 +126,7 @@ class LayoutEntry:
     label: str = ""                # below | beside | none | ""
     border: bool = True
     shadow: bool = True
+    art: str = ""                  # cover | native | "" (image/menu/<screen>/<item>.png, cell_art.c)
     three_d: bool = False          # rotate_x / rotate_y / depth / perspective: not drawn by the editor
     unsupported: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
@@ -179,6 +181,8 @@ def resolve_entry(entry: dict, root: dict, cell_w: int, cell_h: int, cell_radius
     out.angle = _int(entry, "angle", 0)
     label = entry.get("label", root.get("label"))
     out.label = label if label in ("below", "beside", "none") else ""
+    art = entry.get("art", root.get("art"))
+    out.art = art if art in ("cover", "native") else ""
     pct = _int(entry, "radius_pct", _int(root, "radius_pct", -1))
     if pct >= 0:
         out.radius = min(out.w, out.h) // 2 * min(pct, 100) // 100
@@ -188,6 +192,60 @@ def resolve_entry(entry: dict, root: dict, cell_w: int, cell_h: int, cell_radius
         bool(_int(entry, "perspective", _int(root, "perspective", 0)))
     out.unsupported = sorted(k for k in set(entry) | set(root) if k in NOT_PREVIEWED)
     return out
+
+
+@dataclass
+class Mascot:
+    """Root keys of a layout with a mascot (mascot.c). Positions are pixels."""
+    size: int
+    scale: int = 100
+    side: str = ""                 # above | below | "" (below while the item is in the upper half)
+    offsets: object = None         # [x, y] for every item, or {item: [x, y]}
+    nudge: tuple[int, int] = (0, 0)
+
+    def offset(self, item: str | None) -> tuple[int, int]:
+        o = self.offsets.get(item or "") if isinstance(self.offsets, dict) else self.offsets
+        return _pair(o)
+
+    def place(self, cell: tuple[float, float, float, float], item: str | None, screen_h: int,
+              sprite: tuple[int, int] | None) -> tuple[float, float, float, float]:
+        """(x, y, w, h) of the mascot for the highlighted cell (left, top, right, bottom); sprite = scaled size."""
+        left, top, right, bottom = cell
+        below = self.side == "below" if self.side else (top + bottom) / 2 < screen_h / 2
+        natural = sprite is not None and self.offsets is None
+        w = sprite[0] if natural else self.size
+        h = sprite[1] if natural else self.size if sprite else self.size * 3 // 4
+        perched = natural and bool(self.side)
+        gap = self.size // 8
+        y = bottom + (-(h // 4) if perched else gap) if below else top - h + (h // 4 if perched else -gap)
+        ox, oy = self.offset(item)
+        return ((left + right) / 2 - w // 2 + ox + self.nudge[0], y + oy + self.nudge[1],
+                sprite[0] if sprite else w, sprite[1] if sprite else h)
+
+
+def _pair(value) -> tuple[int, int]:
+    if not isinstance(value, list):
+        return 0, 0
+    nums = [int(v) if isinstance(v, (int, float)) else 0 for v in value[:2]]
+    return tuple(nums + [0] * (2 - len(nums)))
+
+
+def mascot(layout: LayoutSource | None) -> Mascot | None:
+    if layout is None:
+        return None
+    d = layout.data
+
+    def first(key: str) -> int:
+        v = d.get(key)
+        v = v[0] if isinstance(v, list) and v else v
+        return int(v) if isinstance(v, (int, float)) else 0
+    scale = first("mascot_scale") if first("mascot_scale") > 0 else 100
+    size = first("mascot") * scale // 100
+    if size <= 0:
+        return None
+    side = d.get("mascot_side")
+    return Mascot(size, scale, side if side in ("above", "below") else "", d.get("mascot_offset"),
+                  _pair(d.get("mascot_nudge")))
 
 
 # ------------------------------------------------------------------- writing

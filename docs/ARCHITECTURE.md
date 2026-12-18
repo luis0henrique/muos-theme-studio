@@ -14,6 +14,7 @@ mustard_studio/
     features.py        feature catalogue: every theme capability, detection, status (used / not used / problem)
     layout_switch.py   list / grid / carousel / free per screen ([grid] counts, frontend grid.c rules) + "Changes apply to"
     layout_json.py     free layouts (layout/<screen>.json): lookup, per-item values, writes via section "layout/..."
+    extras.py          boot/power splash, LED colours, music, in-game overlay packs, theme languages
     assets.py          asset roles, naming conventions, classification, conversion, image ops
     validation.py      ValidationReport + safe automatic fixes
     export.py          export + archive verification
@@ -38,6 +39,7 @@ mustard_studio/
     scheme_editor.py / raw_editor.py / explorer.py / asset_library.py / validation_panel.py /
     features_panel.py
     simple.py          Simple workspace: Screens + Theme features sidebar, Screen panel (layout switcher, scope)
+    media.py           first frame of a video wallpaper, music player (QtMultimedia)
     tasks.py           TaskManager (QThreadPool) + status-bar progress widget; exclusive lock, cancel
     icons.py           central icon registry (action objectName → Tabler SVG), recoloured per UI theme
     theme_colours.py   editor UI colour tokens (accent + semantic); never used by the MustardOS preview
@@ -45,7 +47,8 @@ mustard_studio/
     guards.py          WheelGuard: wheel never changes unfocused spin boxes/combos/sliders; panel scrolls
     colour_editor.py   Colour Editor dock panel and bulk-replace confirmation
     dialogs/           new project, import, image tools, export, metadata, alternatives, tools, compare,
-                       resolutions (Manage / New Resolution / creation summary)
+                       resolutions (Manage / New Resolution / creation summary), extras (boot screens, LEDs,
+                       music, in-game overlays)
     main_window.py     menus, toolbars, docks, lifecycle, recovery/autosave
 ```
 
@@ -57,7 +60,8 @@ mustard_studio/
    the same event-loop turn, drops the cached `ThemeResolver`, and emits `contentChanged` and
    `previewChanged`. The canvas re-renders (warm frame about 20 ms); the inspector, Scheme Editor, raw editor,
    explorer and asset library refresh what they show.
-3. **Undo.** Each edit goes through `run_and_record()` or `begin_live`/`end_live` (used for drags). These take
+3. **Undo.** Each edit goes through `run_and_record()` or `begin_live`/`end_live` (used for drags: while
+   `ctl.live` is set only the canvas and the inspector's geometry follow; other panels are told once at the end). These take
    before/after **file snapshots**, so a single `FileStateCommand` can undo any mix of INI, binary, rename and
    delete operations. Raw-editor typing and spin-box edits merge into one step. A drag becomes one step.
 4. **Visual edit → INI.** The renderer gives each element `x/y/w/h` lists of `KeyBinding(section, key,

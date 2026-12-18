@@ -46,7 +46,7 @@
 ## Theme features (0.12)
 - ✅ Theme Features panel: 29 MustardOS theme features in five collapsible groups, each marked
   ● used / ○ not used / ⚠ problem, with a short note, the files that show it (tooltip), and labels for
-  "2612" (needs newer firmware) and "view only" (not editable yet). Statuses come from `core/features.py`.
+  "2612" (needs newer firmware) and "view only" (not editable). Statuses come from `core/features.py`.
 - ✅ Scheme Editor rows show the same marks; MustardOS defaults are dimmed
 - ✅ Simple workspace (default for new users; Simple / Advanced in the toolbar and View menu, remembered,
   each with its own panel layout): Screens list and the feature list on the left with collapsible
@@ -66,8 +66,26 @@
   formatting of the file is kept
 - ✅ Highlight zoom (`focus_zoom`) in the Screen panel; shown in Preview mode; sets `CELL_ANIMATION_TIME` to 200
   when it is 0 so the zoom animates on the device
-- 🟡 3-D tilt, slant, text modes, cover art and mascot keys are kept in the file but not drawn (listed in the
-  item's tooltip)
+- 🟡 3-D tilt, slant and text modes are kept in the file but not drawn (listed in the item's tooltip)
+- 🟡 Card art (`"art": "cover" / "native"`, `image/menu/<screen>/`) and mascots are drawn (mascot: first frame,
+  without bounce or walking); their pictures can be imported and replaced, their layout keys are edited as text
+
+## Boot screens, music, overlays and LEDs (0.12)
+Opened with **Edit** / **+ Add** in Theme features, a double-click in the Theme Features panel, or the Tools menu.
+Each dialog is one undo step.
+- ✅ Boot and Power Screens: picture, background, gradient and tint for boot / reboot / shutdown, for the whole
+  theme or the previewed alternative, with the composed result. Existing `<role>.json` files keep their formatting
+- ✅ Background Music: listen, add and remove `music/` tracks (ogg, mp3, flac, opus, wav)
+- ✅ In-game Overlays: battery, brightness and volume pictures per step, plus the fallback picture
+- ✅ LED Colours: left and right, for the theme or the previewed alternative. Brightness and mode are the user's
+  own settings on the device, so they are not in the form
+- ✅ Video wallpapers: first frame in the preview when *Video wallpapers* is on in Device Settings; a placeholder
+  when the video cannot be decoded. 🟡 no motion, by design
+- ✅ `RANDOM_BACKGROUND`: numbered wallpapers are found like on the device; *View → Next Random Wallpaper* cycles
+- ✅ Language selector in Device Settings, listing the languages the theme has files for
+- ✅ `.lab/` (the device's Theme Lab) is labelled as device state and kept unchanged
+- 🟡 Extra files such as `extra_credits.txt` and `preview.N.png` are recognised and kept, not generated
+- 🟡 Catalogue artwork is edited file by file (Asset Library, `assets.muxzip` editor); no assignment view
 
 ## Assets
 - ✅ Asset library with thumbnails, categories, resolution filter, metadata (real format detection)

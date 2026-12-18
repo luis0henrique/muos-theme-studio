@@ -66,6 +66,8 @@ class ProjectController(QObject):
         self.elements: list[Element] = []
         self._resolver: ThemeResolver | None = None
         self.use_bundled = True
+        self.language = "English"        # previewed language: picks image/<Language>/ and font/<Language>/ files
+        self.random_pick = 0
         self._pending_events: list[ChangeEvent] = []
         self.live = False                # dragging: panels are told once, when the drag ends
         self._live_before: dict[str, bytes | None] = {}
@@ -154,12 +156,23 @@ class ProjectController(QObject):
             w, h = parse_res(self.resolution)
             self._resolver = ThemeResolver(self.project, w, h, None, self.alternative,
                                            bundled_theme=BUNDLED_THEME if self.use_bundled else None,
-                                           theme_scaling=self.device_settings.theme_scaling)
+                                           theme_scaling=self.device_settings.theme_scaling,
+                                           language=self.language)
+            self._resolver.random_pick = self.random_pick
         return self._resolver
 
     def invalidate(self) -> None:
         self._resolver = None
         self.previewChanged.emit()
+
+    def set_language(self, language: str) -> None:
+        if language and language != self.language:
+            self.language = language
+            self.invalidate()
+
+    def next_random_wallpaper(self) -> None:
+        self.random_pick += 1
+        self.invalidate()
 
     def set_profile(self, profile: DeviceProfile) -> None:
         self.profile = profile

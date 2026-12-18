@@ -136,6 +136,10 @@ ASSET_ROLES = {
     "preview": "Theme preview",
     "catalogue": "Catalogue artwork",
     "overlay": "Overlay",
+    "pack": "In-game overlay",
+    "music": "Background music",
+    "cellart": "Menu card art",
+    "mascot": "Mascot",
     "other": "Other",
 }
 

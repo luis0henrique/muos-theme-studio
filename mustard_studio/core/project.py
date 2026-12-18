@@ -228,6 +228,10 @@ class ThemeProject:
             self._find_cache = {}
         return self._index
 
+    def indexed_files(self) -> list[str]:
+        """Like list_files(), without reading the disk again (unsorted)."""
+        return list(self._build_index().values())
+
     def exists(self, rel: str) -> bool:
         rel = _norm(rel)
         if rel in self.overlay:

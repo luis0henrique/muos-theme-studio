@@ -16,6 +16,7 @@ Layout rules are ported from the frontend (see docs/PREVIEW_FIDELITY.md):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen)
@@ -49,6 +50,7 @@ class DeviceSettings:
     show_title: bool = True
     menu_label: bool = True
     theme_scaling: int = 1        # 0 no scaling, 1 scale with letterbox (default), 2 stretch to screen
+    video_wallpaper: bool = False # the user's Video Wallpaper setting
     background_scale: int = 2     # wallpaper: 0 native size, 1 fit inside, 2 fill/cover (default)
 
 
@@ -57,6 +59,7 @@ class RenderOptions:
     hidden: set[str] = field(default_factory=set)     # element ids hidden in the editor only
     show_video_note: bool = True
     grid_override: bool | None = None
+    video_frame: Callable[[str], QImage | None] | None = None   # first frame of a video, None until it is known
     preview: bool = False          # Preview mode: show the highlighted cell's focus zoom
     device: DeviceSettings = field(default_factory=DeviceSettings)
 
@@ -303,7 +306,10 @@ class Renderer:
                                                               "only when the user enables Video Wallpaper."
                                                               if video else "")).strip()))
         wall.selectable = False
-        if wall_ref:
+        play_video = bool(video) and self.opts.device.video_wallpaper
+        if play_video and not self._hidden("wallpaper"):
+            self._render_video(p, video, W, H)
+        if wall_ref and not play_video:
             img = self._image(wall_ref, (W, H) if wall_ref.lower().endswith(".svg") else None)
             if img is not None and not img.isNull():
                 rect = self.wallpaper_rect(img.width(), img.height(), W, H)
@@ -329,6 +335,7 @@ class Renderer:
 
         if use_grid:
             self._render_grid(p, screen, nav, W, H)
+            self._render_mascot(p, screen, nav, W, H)
         else:
             self._render_list(p, screen, nav, W, H, hh, fh)
 
@@ -352,9 +359,58 @@ class Renderer:
         if nav.overlay:
             self._render_overlay(p, nav, W, H)
         if video:
-            self.notes.append("This screen has a video wallpaper; the preview shows the static fallback.")
+            self.notes.append("This screen has a video wallpaper; " + (
+                "the preview shows its first frame." if play_video else
+                "turn on Video wallpapers in Device Settings to see it."))
         if not static_ref and static_align in (0, 1, 2, 3, 4) and self.module == "muxlaunch":
             pass
+
+    def _render_video(self, p: QPainter, ref: str, W: int, H: int) -> None:
+        """First frame of a video wallpaper, or a placeholder while it loads or cannot be decoded."""
+        frame = self.opts.video_frame(ref) if self.opts.video_frame else None
+        p.save()
+        if frame is not None and not frame.isNull():
+            p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+            p.drawImage(self.wallpaper_rect(frame.width(), frame.height(), W, H), frame)
+        else:
+            p.fillRect(QRectF(0, 0, W, H), QColor(30, 32, 38))
+            c, s = QPointF(W / 2, H / 2), min(W, H) / 12
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 110))
+            p.drawPolygon([QPointF(c.x() - s * .7, c.y() - s), QPointF(c.x() + s, c.y()),
+                           QPointF(c.x() - s * .7, c.y() + s)])
+        p.restore()
+
+    def _render_mascot(self, p: QPainter, screen: Screen, nav: Navigator, W: int, H: int) -> None:
+        """mascot.c: the first frame, beside the highlighted cell (no bounce or walking in the editor)."""
+        m = layout_json.mascot(layout_json.find_layout(self.r, screen.module))
+        item = nav.focused_item()
+        cell = next((e for e in self.elements if item and e.id == f"grid.cell.{item.glyph or nav.index}"), None)
+        if m is None or cell is None:
+            return
+        ref = next((hit for el in ("mascot/1", "mascot")
+                    if (hit := self.r.element_image(self.module, "menu", el, el, "png"))), None)
+        img = self._image(ref)
+        sprite = (img.width() * m.scale // 100, img.height() * m.scale // 100) if img is not None else None
+        r = cell.rect
+        rect = QRectF(*m.place((r.left(), r.top(), r.right(), r.bottom()), item.glyph, H, sprite))
+        el = self._add(Element("mascot", "Mascot", "mascot", rect, asset_ref=ref, asset_role="mascot",
+                               asset_target=f"image/menu/{self.module}/mascot.png",
+                               note="Follows the highlighted item. It bounces on the device."))
+        if self._hidden(el.id):
+            return
+        p.save()
+        if img is not None:
+            p.setRenderHint(QPainter.SmoothPixmapTransform, False)
+            p.drawImage(rect, img)
+        else:                                      # no picture: a pointer in the highlight colour
+            up = rect.center().y() > r.center().y()
+            tip, base = (rect.top(), rect.bottom()) if up else (rect.bottom(), rect.top())
+            p.setPen(Qt.NoPen)
+            p.setBrush(qcolor(self._v("grid", "CELL_FOCUS_BACKGROUND")))
+            p.drawPolygon([QPointF(rect.center().x(), tip), QPointF(rect.right(), base),
+                           QPointF(rect.left(), base)])
+        p.restore()
 
     # ================================================================ header
     def _render_header(self, p: QPainter, screen: Screen, nav: Navigator, W: int, hh: int) -> None:
@@ -647,10 +703,18 @@ class Renderer:
             entry = layout_json.resolve_entry(raw, free.data, cell_w, cell_h, v("grid", "CELL_RADIUS")) \
                 if raw is not None else None
             img_ref, foc_ref = self._grid_item_images(screen, it)
+            art_ref = art_img = None
+            if entry is not None and entry.art:
+                art_ref = self._cell_art(it.glyph, entry.art, focused)
+                art_img = self._image(art_ref)
             target = (f"{self.r.choice.folder + '/' if self.r.choice.folder else ''}image/grid/"
                       f"{self.module}/{it.glyph}.png") if screen.module == "muxlaunch" else ""
             if entry is not None:
                 cell = QRectF(panel.left() + entry.x, panel.top() + entry.y, entry.w, entry.h)
+                if art_img is not None:
+                    img_ref, foc_ref = art_ref, None
+                    target = (f"{self.r.choice.folder + '/' if self.r.choice.folder else ''}image/menu/"
+                              f"{self.module}/{it.glyph}.png")
                 slots_mode = free.mode == "slots"
                 sec = layout_json.entry_section(slot_i if slots_mode else it.glyph, slots_mode)
 
@@ -675,7 +739,8 @@ class Renderer:
                                  for k in ("BACKGROUND", "BACKGROUND_ALPHA", "BACKGROUND_GRADIENT_COLOR",
                                            "BACKGROUND_GRADIENT_DIRECTION", "BORDER", "BORDER_ALPHA", "TEXT",
                                            "TEXT_ALPHA", "IMAGE_ALPHA", "IMAGE_RECOLOUR", "IMAGE_RECOLOUR_ALPHA")],
-                              asset_ref=(foc_ref if focused else img_ref), asset_role="grid", asset_target=target,
+                              asset_ref=(foc_ref if focused and foc_ref else img_ref),
+                              asset_role="cellart" if art_img is not None else "grid", asset_target=target,
                               note=note, warning=warning, group="grid"))
             if self._hidden(el_id) or self._hidden("grid"):
                 continue
@@ -684,10 +749,10 @@ class Renderer:
                 opacity = max(0, 100 - fade * distance) / 100
             if entry is not None and entry.opacity < 255:
                 opacity *= max(0, entry.opacity) / 255
-            drawn.append((focused, cell, it, img_ref, foc_ref, opacity, entry))
+            drawn.append((focused, cell, it, img_ref, foc_ref, opacity, entry, art_img))
             first_cell = False
         # the highlighted cell is drawn last (the frontend moves it to the foreground)
-        for focused, cell, it, img_ref, foc_ref, opacity, entry in sorted(drawn, key=lambda d: d[0]):
+        for focused, cell, it, img_ref, foc_ref, opacity, entry, art_img in sorted(drawn, key=lambda d: d[0]):
             p.save()
             p.setOpacity(opacity)
             c = cell.center()
@@ -698,8 +763,17 @@ class Renderer:
                 p.rotate(angle)
                 p.scale(scale, scale)
                 p.translate(-c)
-            self._draw_cell(p, cell, it, focused, img_ref, foc_ref, panel_font, entry)
+            self._draw_cell(p, cell, it, focused, img_ref, foc_ref, panel_font, entry, art_img)
             p.restore()
+
+    def _cell_art(self, item: str, mode: str, focused: bool) -> str | None:
+        """cell_art.c: image/menu/<screen>/<item>.png. With a named menu style, "cover" also accepts wallpapers."""
+        def find(kind: str, el: str) -> str | None:
+            return self.r.element_image(self.module, kind, el, el, "png")
+        normal = find("menu", item)
+        if mode == "native":
+            return (focused and normal and find("menu", f"{item}_focused")) or normal
+        return normal or (find("wall", item) if self._v("misc", "MENU_STYLE_NAME", "") else None)
 
     def _grid_item_images(self, screen: Screen, it) -> tuple[str | None, str | None]:
         if screen.module == "muxlaunch" or not screen.catalogue:
@@ -716,19 +790,35 @@ class Renderer:
         return img, foc or img
 
     def _draw_cell(self, p: QPainter, cell: QRectF, it, focused: bool, img_ref, foc_ref,
-                   font: FontHandle, entry=None) -> None:
+                   font: FontHandle, entry=None, art: QImage | None = None) -> None:
         v = self._v
         st = "FOCUS" if focused else "DEFAULT"
-        radius = entry.radius if entry is not None else v("grid", "CELL_RADIUS")
-        if entry is None or entry.shadow:
+        if art is not None and entry.art == "native":       # the picture replaces the whole cell
+            c = cell.center()
+            p.drawImage(QPointF(c.x() - art.width() // 2, c.y() - art.height() // 2), art)
+            return
+        cover = entry is not None and entry.art == "cover"  # square cells without border or shadow (cell_art.c)
+        radius = 0 if cover else entry.radius if entry is not None else v("grid", "CELL_RADIUS")
+        if not cover and (entry is None or entry.shadow):
             self._shadow(p, cell, radius, v("grid", "CELL_SHADOW_WIDTH"), v("grid", "CELL_SHADOW"),
                          v("grid", "CELL_SHADOW_X_OFFSET"), v("grid", "CELL_SHADOW_Y_OFFSET"))
-        self._fill_bg(p, cell, radius, v("grid", f"CELL_{st}_BACKGROUND"), v("grid", f"CELL_{st}_BACKGROUND_ALPHA"),
+        if art is not None:
+            p.save()
+            p.setClipRect(cell, Qt.IntersectClip)
+            p.setRenderHint(QPainter.SmoothPixmapTransform, False)
+            aw = max(cell.width(), art.width() * cell.height() / max(1, art.height()))
+            p.drawImage(QRectF(cell.center().x() - aw / 2, cell.top(), aw, cell.height()), art)
+            p.restore()
+        elif cover:
+            self._fill_bg(p, cell, 0, v("grid", f"CELL_{st}_BACKGROUND"), v("grid", f"CELL_{st}_BACKGROUND_ALPHA"))
+        else:
+            self._fill_bg(p, cell, radius, v("grid", f"CELL_{st}_BACKGROUND"),
+                      v("grid", f"CELL_{st}_BACKGROUND_ALPHA"),
                       v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_COLOR"),
                       v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_START"),
                       v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_STOP"),
                       v("grid", f"CELL_{st}_BACKGROUND_GRADIENT_DIRECTION"))
-        if entry is None or entry.border:
+        if not cover and (entry is None or entry.border):
             self._border(p, cell, radius, v("grid", "CELL_BORDER_WIDTH"), v("grid", f"CELL_{st}_BORDER"),
                          v("grid", f"CELL_{st}_BORDER_ALPHA"))
         named = v("grid", "CELL_DEFAULT_TEXT_ALPHA") != 0 or v("grid", "CELL_FOCUS_TEXT_ALPHA") != 0
@@ -746,7 +836,7 @@ class Renderer:
         else:
             box = None
         pad_top = v("grid", "CELL_IMAGE_PADDING_TOP")
-        refs = [img_ref] + ([foc_ref] if focused and foc_ref and foc_ref != img_ref else [])
+        refs = [] if art is not None else [img_ref] + ([foc_ref] if focused and foc_ref and foc_ref != img_ref else [])
         for i, ref in enumerate(refs):
             if not ref:
                 continue

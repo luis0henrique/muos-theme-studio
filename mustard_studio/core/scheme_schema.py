@@ -65,6 +65,8 @@ ENUMS: dict[tuple[str, str], dict[int, str]] = {
 }
 
 DESCRIPTIONS: dict[tuple[str, str], str] = {
+    ("misc", "ANIMATED_BACKGROUND"): "Has no effect: current MustardOS versions ignore it.",
+    ("misc", "RANDOM_BACKGROUND"): "Picks one of the numbered wallpapers (default.1.png, default.2.png…).",
     ("background", "BACKGROUND"): "Screen background colour (drawn under the wallpaper).",
     ("background", "BACKGROUND_GRADIENT_COLOR"): "Second colour of the background gradient.",
     ("background", "BACKGROUND_GRADIENT_START"): "Gradient start point (0-255).",

@@ -36,11 +36,13 @@ def feature_tooltip(f: Feature, st: FeatureState) -> str:
 
 class FeaturesPanel(QWidget):
     openFile = Signal(str)                 # a file that shows the feature (double-click)
+    editFeature = Signal(str)              # double-click on a feature that has its own editor
 
     def __init__(self, ctl: ProjectController, parent=None):
         super().__init__(parent)
         self.ctl = ctl
         self._dirty = False
+        self.editors: set[str] = set()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(2, 2, 2, 2)
         self.summary = QLabel("")
@@ -138,6 +140,9 @@ class FeaturesPanel(QWidget):
     def _open(self, item: QTreeWidgetItem, _col: int) -> None:
         kind, fid = item.data(0, Qt.UserRole) or ("", "")
         if kind != "feature":
+            return
+        if fid in self.editors:
+            self.editFeature.emit(fid)
             return
         st = next((s for f, s in self.states if f.id == fid), None)
         if st and st.evidence and self.ctl.project:

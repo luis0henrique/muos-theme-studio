@@ -83,8 +83,9 @@ class FeatureRow(QWidget):
     """● Title  note  [2612] [view only]  [+ Add]"""
 
     addClicked = Signal(str)
+    editClicked = Signal(str)
 
-    def __init__(self, f: Feature, st: FeatureState, can_add: bool, parent=None):
+    def __init__(self, f: Feature, st: FeatureState, can_add: bool, can_edit: bool = False, parent=None):
         super().__init__(parent)
         self.feature, self.state = f, st
         self.setProperty("role", "featrow")
@@ -119,6 +120,13 @@ class FeatureRow(QWidget):
             self.add.setCursor(Qt.PointingHandCursor)
             self.add.clicked.connect(lambda: self.addClicked.emit(f.id))
             lay.addWidget(self.add)
+        self.edit = None
+        if can_edit and st.status != UNUSED:
+            self.edit = QPushButton("Edit")
+            self.edit.setProperty("role", "add")
+            self.edit.setCursor(Qt.PointingHandCursor)
+            self.edit.clicked.connect(lambda: self.editClicked.emit(f.id))
+            lay.addWidget(self.edit)
         self.setToolTip(feature_tooltip(f, st))
 
 
@@ -126,11 +134,14 @@ class SimpleSidebar(QWidget):
     """Left panel of the Simple workspace."""
 
     addFeature = Signal(str)          # feature id: the window runs its Add action
+    editFeature = Signal(str)         # feature id: opens its editor
 
-    def __init__(self, ctl: ProjectController, addable: set[str] | None = None, parent=None):
+    def __init__(self, ctl: ProjectController, addable: set[str] | None = None, editors: set[str] | None = None,
+                 parent=None):
         super().__init__(parent)
         self.ctl = ctl
         self.addable = set(addable or ())
+        self.editors = set(editors or ())
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
@@ -230,8 +241,9 @@ class SimpleSidebar(QWidget):
             sec.setVisible(bool(rows))
             sec.hint.setText(f"{sum(1 for _f, st in rows if st.status != UNUSED)}/{len(rows)}" if rows else "")
             for f, st in rows:
-                row = FeatureRow(f, st, f.id in self.addable)
+                row = FeatureRow(f, st, f.id in self.addable, f.id in self.editors)
                 row.addClicked.connect(self.addFeature)
+                row.editClicked.connect(self.editFeature)
                 sec.body_lay.addWidget(row)
                 self.rows[f.id] = row
         self.features_title.setText("THEME FEATURES   " + (summary(self.states) if self.states else ""))
