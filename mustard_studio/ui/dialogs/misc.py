@@ -626,7 +626,8 @@ class ShortcutsDialog(QDialog):
                              "pans. Preview mode: arrows, Enter/A, Esc/Backspace/B, Space = help."))
         self.table = QTableWidget(len(actions), 2)
         self.table.setHorizontalHeaderLabels(["Command", "Shortcut"])
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        from ..widgets import free_columns
+        free_columns(self.table, "shortcuts", {0: 340})
         self.actions = actions
         for i, a in enumerate(actions):
             self.table.setItem(i, 0, QTableWidgetItem(a.text().replace("&", "")))
@@ -665,7 +666,8 @@ class BatchRenameDialog(QDialog):
         lay.addLayout(form)
         self.preview = QTableWidget(0, 2)
         self.preview.setHorizontalHeaderLabels(["Current", "New"])
-        self.preview.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        from ..widgets import free_columns
+        free_columns(self.preview, "batch_rename", {0: 300})
         lay.addWidget(self.preview, 1)
         for w in (self.find, self.repl):
             w.textChanged.connect(self._update)

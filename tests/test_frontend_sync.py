@@ -135,3 +135,13 @@ def test_bundled_data_is_up_to_date():
         assert sf.main(["--ref", pinned, "--check"]) == 0
     else:
         assert sf.main([FRONTEND, "--check"]) == 0
+
+
+def test_parse_systems_and_bundled_list():
+    core = {"amiga": {"catalogue": "Commodore Amiga"}, "a2": {"catalogue": "Atari 2600"},
+            "dup": {"catalogue": "Atari 2600"}, "x": {"name": "no catalogue"}}
+    out = sf.parse_systems(core, "2606.0_Andromeda")
+    assert out["systems"] == ["Atari 2600", "Commodore Amiga"]
+    assert "2606.0_Andromeda" in out["source"]
+    bundled = json.loads(sf.SYSTEMS_FILE.read_text(encoding="utf-8"))
+    assert bundled["systems"] == sorted(bundled["systems"], key=str.lower) and len(bundled["systems"]) > 100

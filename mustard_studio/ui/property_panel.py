@@ -13,7 +13,7 @@ from PySide6.QtGui import QBrush, QGuiApplication
 from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QMenu, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QWidget)
 
-from ..core.display_names import display_names, matches, ordered
+from ..core.display_names import compact_name, display_names, matches, ordered, section_prefix
 from ..core.scheme_schema import GROUP_LABELS, SchemeField
 from . import theme_colours as tc
 from .controller import ProjectController
@@ -22,7 +22,9 @@ from .widgets import ElidedLabel, ValueEditor
 
 VALUE_COLUMN_WIDTH = 150      # swatch + hex, or slider + 0-255 field
 PROPERTY_MIN_WIDTH = 140     # the name column is never squeezed below this by automatic sizing
-MARK = "◆ "                   # visible marker for highlighted rows (not colour alone)
+MARK = "◆ "                   # rows using the colour selected in the Colour Editor (marker + tint, not colour alone)
+OBJECT_MARK = "▸ "            # rows that affect the element selected on the canvas
+NEWER_TAG = "  · 2612"        # keys the theme's MustardOS version does not read
 ROLE_IDENT = Qt.UserRole
 ROLE_HEADER = Qt.UserRole + 1
 
@@ -74,8 +76,11 @@ class PropertyPanel(QTreeWidget):
         self._names: dict[tuple[str, str], str] = {}
         self.filter_text = ""
         self.only_set = False
-        self.highlight: set[tuple[str, str]] = set()
-        self._status: dict[tuple[str, str], str] = {}     # ident -> "●" set / "○" default / "⚠" problem
+        self.highlight: set[tuple[str, str]] = set()          # colour selection (Colour Editor)
+        self.object_keys: set[tuple[str, str]] = set()        # object selection (canvas)
+        self.compact = False                                  # shorter display names (keys are unchanged)
+        self._status: dict[tuple[str, str], str] = {}     # ident -> "⚠" problem / "" otherwise
+        self._newer: set[tuple[str, str]] = set()          # keys the theme's MustardOS version ignores
 
     # ------------------------------------------------------------------ build
     def set_keys(self, keys: list[tuple[str, str]]) -> None:
@@ -147,6 +152,8 @@ class PropertyPanel(QTreeWidget):
         else:
             seq = [("", f) for f in fields]
         show_headers = subgroups and len({g for g, _f in seq}) > 1
+        if self.compact:
+            self._compact_names(seq, drop_state=show_headers)
         current_group = None
         for group, f in seq:
             if show_headers and group != current_group:
@@ -173,6 +180,23 @@ class PropertyPanel(QTreeWidget):
             hl.addWidget(btn)
             self.setItemWidget(item, 2, holder)
             self._rows[(sec, key)] = (item, editor, src)
+
+    def _compact_names(self, seq: list[tuple[str, SchemeField]], drop_state: bool) -> None:
+        """Shorter names for one list: no repeated section word, no state word under a state heading, and
+        abbreviations such as BG for Background. Rows that would end up with the same name keep the full one."""
+        schema = self.ctl.resolver.schema
+        prefixes: dict[str, str] = {}
+        names: dict[tuple[str, str], str] = {}
+        count: dict[tuple, int] = {}
+        for group, f in seq:
+            if f.section not in prefixes:
+                prefixes[f.section] = section_prefix([x.key for x in schema.in_section(f.section)])
+            names[f.ident] = compact_name(f.key, prefixes[f.section], drop_state)
+            k = (group if drop_state else "", f.section, names[f.ident].lower())
+            count[k] = count.get(k, 0) + 1
+        for group, f in seq:
+            if count[(group if drop_state else "", f.section, names[f.ident].lower())] == 1:
+                self._names[f.ident] = names[f.ident]
 
     # --------------------------------------------------------------- tooltips
     def _tooltip(self, f: SchemeField, e) -> str:
@@ -222,7 +246,7 @@ class PropertyPanel(QTreeWidget):
                 continue
             editor.set_value(e.raw)
             if e.layer is None:
-                src.setText("default")
+                src.setText("")                   # built-in default: left blank so the theme's own values stand out
                 tc.set_tone(src, "muted")
                 src.setToolTip("Built-in MustardOS default (not set by the theme)")
             else:
@@ -234,34 +258,56 @@ class PropertyPanel(QTreeWidget):
                 if not e.layer.editable:
                     tip += "<br>(read-only layer)"
                 src.setToolTip(tip)
+            newer = r.ignored_by_target(sec, key)
             tip = self._tooltip(e.field, e)
+            if newer:
+                tip += (f"<br><span style='color:{tc.hex('warning')}'>Read only by MustardOS 2612: the theme's "
+                        f"version.txt ({html.escape(r.target_version())}) targets a release that ignores this "
+                        "setting, so the preview and the device use the built-in behaviour.</span>")
             item.setToolTip(0, tip)
             editor.setToolTip(tip)
-            # status mark (not colour alone): ● set by the theme, ○ MustardOS default (dimmed), ⚠ problem
-            self._status[(sec, key)] = "⚠" if e.problems else ("○" if e.is_default else "●")
-            tone = "error" if e.problems else ("muted" if e.is_default else None)
+            # Set by the theme: bold, normal colour. Built-in default: dimmed, no marker. Problem: ⚠ (not colour
+            # alone). A key the theme's MustardOS version ignores: dimmed, italic, tagged "2612".
+            self._status[(sec, key)] = "⚠" if e.problems else ""
+            if newer:
+                self._newer.add((sec, key))
+            else:
+                self._newer.discard((sec, key))
+            tone = "error" if e.problems else ("muted" if e.is_default or newer else None)
             item.setData(0, Qt.ForegroundRole, QBrush(tc.colour(tone)) if tone else None)
             font = item.font(0)
-            font.setBold(not e.is_default)
+            font.setBold(not e.is_default and not newer)
+            font.setItalic(newer)
             item.setFont(0, font)
         self._apply_highlight()
 
     # -------------------------------------------------------------- highlight
     def set_highlight(self, keys: set[tuple[str, str]]) -> None:
-        """Mark rows (e.g. every key using one colour). Uses an icon *and* a tint, not colour alone."""
+        """Mark rows using the colour selected in the Colour Editor: ◆ and a blue tint (not colour alone)."""
         self.highlight = set(keys)
         self._apply_highlight()
 
+    def set_object_keys(self, keys: set[tuple[str, str]]) -> None:
+        """Mark rows that affect the element selected on the canvas: ▸ and a green tint. Independent of the
+        colour selection; a row in both shows both markers."""
+        self.object_keys = set(keys)
+        self._apply_highlight()
+
     def _apply_highlight(self) -> None:
-        tint = QBrush(tc.colour("highlight_row"))
+        colour_tint = QBrush(tc.colour("highlight_row"))
+        object_tint = QBrush(tc.colour("object_row"))
         for ident, (item, _ed, _src) in self._rows.items():
-            on = ident in self.highlight
+            by_colour, by_object = ident in self.highlight, ident in self.object_keys
             name = self._names.get(ident, ident[1])
             status = self._status.get(ident)
             name = f"{status} {name}" if status else name
-            item.setText(0, MARK + name if on else name)
+            if ident in self._newer:
+                name += NEWER_TAG
+            prefix = (MARK if by_colour else "") + (OBJECT_MARK if by_object else "")
+            item.setText(0, prefix + name)
+            tint = colour_tint if by_colour else object_tint if by_object else QBrush()
             for c in range(3):
-                item.setBackground(c, tint if on else QBrush())
+                item.setBackground(c, tint)
 
     def reveal(self, ident: tuple[str, str]) -> bool:
         row = self._rows.get(ident)

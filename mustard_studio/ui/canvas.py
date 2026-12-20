@@ -28,6 +28,8 @@ class PreviewCanvas(QWidget):
         super().__init__(parent)
         self.ctl = ctl
         self.renderer = Renderer()
+        from .media import NavSounds
+        self.sounds = NavSounds(self)       # the theme's navigation sounds in Preview mode
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
@@ -233,13 +235,20 @@ class PreviewCanvas(QWidget):
                 x = self.to_widget(QPointF(gx, 0)).x()
                 p.drawLine(QPointF(x, target.top() - 4), QPointF(x, target.bottom() + 4))
         for kind, val in self._snap_lines:
-            p.setPen(QPen(QColor(255, 200, 0), 1))
-            if kind == "v":
+            centred = kind in ("vc", "hc")
+            # alignment guides are yellow; exact centring on the screen gets a strong cyan line with a label
+            colour = QColor(0, 229, 255) if centred else QColor(255, 200, 0)
+            p.setPen(QPen(colour, 2 if centred else 1))
+            if kind in ("v", "vc"):
                 x = self.to_widget(QPointF(val, 0)).x()
                 p.drawLine(QPointF(x, target.top()), QPointF(x, target.bottom()))
+                if centred:
+                    p.drawText(QPointF(x + 4, target.top() + 14), "centre")
             else:
                 y = self.to_widget(QPointF(0, val)).y()
                 p.drawLine(QPointF(target.left(), y), QPointF(target.right(), y))
+                if centred:
+                    p.drawText(QPointF(target.left() + 4, y - 4), "centre")
         if self.show_rulers:
             self._paint_rulers(p, sx, sy, o)
         # mode badge
@@ -569,7 +578,18 @@ class PreviewCanvas(QWidget):
                     new.setBottom(s)
                     if line is not None:
                         self._snap_lines.append(("h", line))
+        self._mark_centred(new)
         self.apply_geometry(el, rect0, new, live=True, base=d["base"], targets=d["targets"])
+
+    def _mark_centred(self, rect: QRectF) -> None:
+        """Add the strong centre lines when the dragged rectangle is exactly centred on the screen."""
+        r = self.ctl.resolver
+        if r is None:
+            return
+        if abs(rect.center().x() - r.width / 2) < 0.5:
+            self._snap_lines = [ln for ln in self._snap_lines if ln != ("v", r.width / 2)] + [("vc", r.width / 2)]
+        if abs(rect.center().y() - r.height / 2) < 0.5:
+            self._snap_lines = [ln for ln in self._snap_lines if ln != ("h", r.height / 2)] + [("hc", r.height / 2)]
 
     def apply_geometry(self, el: Element, old: QRectF, new: QRectF, live: bool = False, base=None,
                        targets=None, text: str | None = None) -> bool:
@@ -719,16 +739,33 @@ class PreviewCanvas(QWidget):
         if self.ctl.resolver is None:
             return
         steps = {Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1), Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0)}
+
+        def state():
+            ov = nav.overlay
+            return (len(nav.stack), nav.index, getattr(nav.screen, "section", None),
+                    ov.kind if ov else None, getattr(ov, "selected", None) if ov else None)
+        before = state()
+        keyboard = bool(nav.overlay and nav.overlay.kind == "keyboard")
+        sound = ""
         if key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_A):
             nav.activate()
+            sound = "keypress" if keyboard else "confirm"
         elif key in (Qt.Key_Escape, Qt.Key_Backspace, Qt.Key_B):
-            nav.back()
+            help_open = bool(nav.overlay and nav.overlay.kind == "help")
+            if nav.back():
+                sound = "info_close" if help_open else "back"
         elif key in (Qt.Key_Space, Qt.Key_M):
             nav.toggle_help()
+            sound = "info_open" if nav.overlay and nav.overlay.kind == "help" else "info_close"
         elif key in steps:
             self.ctl.move_focus(*steps[key])
+            if state() != before:
+                sound = "option" if before[2] != state()[2] else "navigate"
         else:
             return
+        if sound:
+            self.sounds.set_project(self.ctl.project)
+            self.sounds.play(sound)
         self.ctl.previewChanged.emit()
 
     # ------------------------------------------------------------ drag & drop

@@ -7,8 +7,8 @@ import zipfile
 from dataclasses import dataclass, field
 
 from .assets import MUSIC_FORMATS, classify
-from .constants import (ALL_RESOLUTION_NAMES, GLYPH_FORMATS, RESOLUTION_NAMES, RESOLUTION_SUBFOLDERS,
-                        THEME_FOLDERS)
+from .constants import (ALL_RESOLUTION_NAMES, CATALOGUE_FORMATS, GLYPH_FORMATS, RESOLUTION_NAMES,
+                        RESOLUTION_SUBFOLDERS, THEME_CATALOGUES, THEME_FOLDERS)
 from .json_document import JsonDocument
 from .ini_document import IniDocument
 from .project import ThemeProject
@@ -49,6 +49,38 @@ class ValidationReport:
         e, w = len(self.errors), len(self.warnings)
         i = len(self.issues) - e - w
         return f"{e} error(s), {w} warning(s), {i} notice(s)"
+
+
+SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
+
+
+def export_report(report: ValidationReport, fmt: str = "txt", title: str = "", include_info: bool = True) -> str:
+    """The report as text for a file: fmt is txt (readable), csv (spreadsheets) or md (Markdown table)."""
+    issues = sorted((i for i in report.issues if include_info or i.severity != "info"),
+                    key=lambda i: (SEVERITY_ORDER.get(i.severity, 9), i.path, i.line))
+    if fmt == "csv":
+        import csv
+        import io
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\n")
+        w.writerow(["Severity", "Category", "Message", "File", "Line", "Section", "Key", "Fix"])
+        for i in issues:
+            w.writerow([i.severity, i.category, i.message, i.path, i.line or "", i.section, i.key, i.fix_label])
+        return buf.getvalue()
+    head = f"Validation report{': ' + title if title else ''}"
+    if fmt == "md":
+        def cell(t) -> str:
+            return str(t).replace("|", "\\|").replace("\n", " ")
+        out = [f"# {head}", "", report.summary(), "", "| Severity | Category | Message | File | Line |",
+               "|---|---|---|---|---|"]
+        out += [f"| {i.severity} | {cell(i.category)} | {cell(i.message)} | {cell(i.path)} | {i.line or ''} |"
+                for i in issues]
+        return "\n".join(out) + "\n"
+    out = [head, report.summary(), ""]
+    for i in issues:
+        where = f"{i.path}:{i.line}" if i.path and i.line else i.path
+        out.append(f"[{i.severity.upper()}] {i.category}: {i.message}" + (f"  ({where})" if where else ""))
+    return "\n".join(out) + "\n"
 
 
 def _is_scheme_path(rel: str) -> bool:
@@ -249,6 +281,7 @@ def validate(project: ThemeProject) -> ValidationReport:
                 h = int.from_bytes(data[20:24], "big")
                 if w > 4096 or h > 4096:
                     rep.add("warning", "size", f"Image is {w}x{h}; very large images may fail to load.", f)
+    _check_catalogue(project, rep, files)
     # case-collisions (two files differing only by case)
     seen: dict[str, str] = {}
     for f in files:
@@ -257,6 +290,45 @@ def validate(project: ThemeProject) -> ValidationReport:
                                             "are case-insensitive so one of them will be ignored.", f)
         seen[f.lower()] = f
     return rep
+
+
+def _check_catalogue(project: ThemeProject, rep: ValidationReport, files: list[str]) -> None:
+    """Catalogue picture names and SVG features MustardOS cannot draw."""
+    from .catalogue import svg_unsupported, unknown_folder_art
+    for f in files:
+        parts = f.split("/")
+        if parts[0].lower() == "catalogue" and len(parts) >= 2:
+            cat = parts[1]
+            if cat not in THEME_CATALOGUES:
+                match = next((c for c in THEME_CATALOGUES if c.lower() == cat.lower()), None)
+                if not match:
+                    rep.add("warning", "catalogue", f"catalogue/{cat}/ is never read from a theme: MustardOS takes "
+                                                    "only Folder, Application and Collection pictures from a theme "
+                                                    "(other artwork comes from the user's own catalogue).", f)
+            elif len(parts) >= 4 and parts[2].lower() not in ("box", "grid"):
+                rep.add("warning", "catalogue", f"Only box/ and grid/ are read under catalogue/{cat}/.", f)
+            ext = parts[-1].rsplit(".", 1)[-1].lower() if "." in parts[-1] else ""
+            if ext and ext not in CATALOGUE_FORMATS:
+                rep.add("warning", "format", f"Catalogue format .{ext} is not read by MustardOS "
+                                             f"({', '.join(CATALOGUE_FORMATS)}).", f)
+        if f.lower().endswith(".svg"):
+            bad = svg_unsupported(project.read_bytes(f))
+            if bad:
+                rep.add("warning", "format", "MustardOS's SVG renderer skips " + ", ".join(f"<{b}>" for b in bad)
+                        + " in this file; the device may draw it differently from the preview. Convert text to "
+                          "paths and flatten effects, or export without a <style> block.", f)
+    unknown = unknown_folder_art(files)
+    if unknown:
+        near = sum(1 for _f, _n, c in unknown if c)
+        names = ", ".join(n for _f, n, _c in unknown[:6]) + (", ..." if len(unknown) > 6 else "")
+        rep.add("info", "catalogue",
+                f"{len(unknown)} picture(s) in catalogue/Folder/grid are not named after a MustardOS system "
+                f"({names}). MustardOS uses a picture when its name matches the content folder's name on the SD "
+                "card, or the system the folder is assigned to, so these work only for folders named exactly that "
+                "way. Tools → Catalogue Names suggests system names and renames them." + (f" {near} differ from a system name only in spaces or dashes (for example "
+                          f"'{next(n for _f, n, c in unknown if c)}' and "
+                          f"'{next(c for _f, _n, c in unknown if c)}')." if near else ""),
+                "catalogue/Folder/grid")
 
 
 def _check_version(project: ThemeProject, rep: ValidationReport, has_file: bool) -> None:
@@ -272,10 +344,102 @@ def _check_version(project: ThemeProject, rep: ValidationReport, has_file: bool)
                                       "instead.", "version.txt")
     if not version or family(version) == NEWEST or not is_known(version):
         return
+    _check_ignored_keys(project, rep, version)
+    _check_label_fit(project, rep, version)
     for feature, path in newer_features(project):
         rep.add("warning", "version", f"{feature} needs MustardOS {NEWEST}, but version.txt targets {version}: "
                                       f"older firmware ignores it.", path,
                 fix=f"version:{NEWEST}", fix_label=f"Target MustardOS {NEWEST}")
+
+
+def _check_ignored_keys(project: ThemeProject, rep: ValidationReport, version: str) -> None:
+    """Scheme keys that only MustardOS 2612 reads, set in a theme made for an older release."""
+    from .versions import NEWEST, key_ignored
+    for f in project.list_files():
+        low = f.lower()
+        if not low.endswith(".ini") or not (_is_scheme_path(f) or low.startswith("alternate/")):
+            continue
+        try:
+            doc = IniDocument.from_bytes(project.read_bytes(f))
+        except Exception:  # noqa: BLE001 - unreadable files are reported elsewhere
+            continue
+        for line in doc.lines:
+            if line.kind == "kv" and line.key and key_ignored(version, line.section.lower(), line.key.strip().upper()):
+                rep.add("warning", "version", f"[{line.section}] {line.key} is read only by MustardOS {NEWEST}; "
+                                              f"MustardOS {version} ignores it and uses its built-in behaviour.",
+                        f, section=line.section, key=line.key, line=line.lineno)
+
+
+GRID_MODULES = ("muxlaunch", "muxplore", "muxapp", "muxcollect", "muxhistory", "muxinstall")
+
+
+def _check_label_fit(project: ThemeProject, rep: ValidationReport, version: str) -> None:
+    """MustardOS 2606 cannot size the grid's current item label to its text.
+
+    In 2606 (LVGL 8) a CURRENT_ITEM_LABEL_WIDTH or _HEIGHT of 0 makes the label panel LV_SIZE_CONTENT while the
+    text inside is 100% wide and centred 2 px up, so LVGL leaves it out of the measurement: the panel collapses to
+    its text padding and the text is clipped away.  2612 fixed this ("0 = fit to the text")."""
+    from .versions import targets_release
+    if not targets_release(version):
+        return
+    from .resolutions import resolution_folders
+    from .resolver import ThemeResolver
+    folders = [r for r in resolution_folders(project) if "x" in r] or [None]
+    seen: set = set()
+    for res in folders:
+        try:
+            w, h = (int(n) for n in res.split("x")) if res else (720, 720)
+            r = ThemeResolver(project, w, h, forced_resolution=res, bundled_theme=None)
+        except Exception:  # noqa: BLE001 - layout problems are reported elsewhere
+            continue
+        for module in GRID_MODULES:
+            try:
+                eff = r.effective(module)
+            except Exception:  # noqa: BLE001
+                continue
+
+            def val(key, sec="grid"):
+                e = eff.get((sec, key))
+                try:
+                    return int(e.value) if e is not None and e.value is not None else 0
+                except (TypeError, ValueError):
+                    return 0
+            if val("COLUMN_COUNT") <= 0 or val("ROW_COUNT") <= 0:
+                continue
+            if not any(val(f"CURRENT_ITEM_LABEL_{k}_ALPHA") for k in ("TEXT", "BACKGROUND", "BORDER")):
+                continue
+            for dim, pads in (("HEIGHT", ("TOP", "BOTTOM")), ("WIDTH", ("LEFT", "RIGHT"))):
+                if val(f"CURRENT_ITEM_LABEL_{dim}") != 0:
+                    continue
+                e = eff.get(("grid", f"CURRENT_ITEM_LABEL_{dim}"))
+                path = e.layer.path if e is not None and e.layer is not None else ""
+                if (path, dim, res if not path else None) in seen:
+                    continue
+                seen.add((path, dim, res if not path else None))
+                pad = sum(val(f"CURRENT_ITEM_LABEL_TEXT_PADDING_{s}") for s in pads)
+                where = f"{res}: " if res else ""
+                rep.add("warning", "version",
+                        f"{where}{module} [grid] CURRENT_ITEM_LABEL_{dim} = 0 hides the current item label on "
+                        f"MustardOS {version}: the label shrinks to its text padding ({pad} px) and the text is cut "
+                        f"off. Only {NEWEST_FIT} sizes it to the text. Set an explicit {dim.lower()} "
+                        f"(for example {'40' if dim == 'HEIGHT' else w - 32}).",
+                        path or f"{res + '/' if res else ''}scheme/{module}.ini",
+                        section="grid", key=f"CURRENT_ITEM_LABEL_{dim}",
+                        line=(_line_of(project, path, "grid", f"CURRENT_ITEM_LABEL_{dim}") or 0) if path else 0)
+
+
+NEWEST_FIT = "MustardOS 2612"
+
+
+def _line_of(project: ThemeProject, path: str, section: str, key: str) -> int | None:
+    try:
+        doc = IniDocument.from_bytes(project.read_bytes(path))
+    except Exception:  # noqa: BLE001
+        return None
+    for line in doc.lines:
+        if line.kind == "kv" and line.key and line.key.strip().upper() == key and line.section.lower() == section:
+            return line.lineno
+    return None
 
 
 def apply_fix(project: ThemeProject, issue: Issue) -> dict[str, bytes | None]:

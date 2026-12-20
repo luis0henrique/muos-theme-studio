@@ -46,6 +46,18 @@ time and battery level), the size of glyphs that depend on user settings, and an
 - Fonts: the real LVGL `.bin` glyph bitmaps and metrics, plus TrueType through Qt. The font file is chosen by
   the frontend's lookup order.
 
+## Target version
+
+Keys that MustardOS 2606 does not read (17 keys, listed in `core/data/scheme_keys_release.json`, taken from
+2606 `common/display/theme.c`) are previewed at their built-in default when `version.txt` targets 2606. In 2606
+the grid cell label always wraps (`LV_LABEL_LONG_WRAP`), its width is the cell width minus twice
+`CELL_TEXT_PADDING_SIDE`, and it sits at the bottom of the cell, raised by `CELL_TEXT_PADDING_BOTTOM`.
+
+The grid's current item label in 2606 (`common/ui/common.c` create_grid_panel, LVGL 8.4): with a width or height
+of 0 the panel is `LV_SIZE_CONTENT`, but its text is 100% wide and centred 2 px up, which LVGL leaves out of the
+content size, so the panel shrinks to its padding and clips the text. 2612 added real fit-to-text.
+The header title follows the user's *Header Title* option, off by default (`config.c` `headertitle` = 0).
+
 ## Approximations and known differences
 
 | Area | Difference |
@@ -60,11 +72,12 @@ time and battery level), the size of glyphs that depend on user settings, and an
 | Random wallpapers | One candidate at a time; *View → Next Random Wallpaper* shows the next |
 | Card art and mascot | Drawn in free layouts and menu styles; the mascot shows its first frame without bounce, walking or movement |
 | Boot screens | The editor composes the picture at its own size; a user's splash scaling setting is not simulated |
-| Box art and catalogue | Placeholder box art; catalogue art comes from the theme's `catalogue/` folder or `assets.muxzip` |
+| Box art and catalogue | Placeholder box art. Catalogue art follows the device lookup (every format, SVG first, folder name then system name, blank on a miss) in the theme's `catalogue/` folder or `assets.muxzip`. Sample folders use Libretro-style names with their system names; *Device Settings → Sample folders…* uses your own |
 | Menu styles and tilt | Positions, sizes and perspective follow the frontend source; not compared with device screenshots yet. Movement is not animated |
 | User overrides and colour settings | `MUOS/theme/override` and the user's custom colours are outside the theme and not applied |
-| Settings screens | Configuration and Information are shown as plain lists; individual sub-screens are not simulated |
-| Keyboard, passcode, charging, verbose boot, volume bar | Their keys are editable but these screens are not previewed |
+| Settings screens | Configuration and Information show the 2606 items; Content Options shows the paged section header (`glyph/section/left` and `right`) and right-hand values. Other sub-screens are not simulated |
+| Keyboard, counter, volume and brightness bars | Previewed (*View → On-screen Keyboard*, *Device Settings → Item counter / Volume/brightness bar*). The counter is always visible (no fade); the bar glyph follows the level |
+| Passcode, charging, verbose boot | Their keys are editable but these screens are not previewed |
 
 ## User settings that change rendering
 

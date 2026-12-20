@@ -16,7 +16,7 @@ DARK = {
     "accent": "#6b8fb5", "accent_hover": "#7fa0c2", "accent_sel": "#34495f", "accent_sel_hover": "#3c536b",
     "accent_text": "#9db8d6", "on_accent": "#ffffff",
     "success": "#7bae7f", "warning": "#d7a75a", "error": "#d46a6a", "readonly": "#c8a24a",
-    "info": "#8fb3d9", "highlight_row": "#6b8fb53c", "tooltip": "#3a3d42",
+    "info": "#8fb3d9", "highlight_row": "#6b8fb53c", "object_row": "#7bae7f30", "tooltip": "#3a3d42",
 }
 LIGHT = {
     "window": "#eef0f3", "base": "#ffffff", "alt_base": "#f5f6f8", "button": "#e4e7eb", "border": "#c9cdd3",
@@ -25,7 +25,7 @@ LIGHT = {
     "accent": "#3f6e9c", "accent_hover": "#4d7dab", "accent_sel": "#cfdced", "accent_sel_hover": "#c1d2e8",
     "accent_text": "#2f5a85", "on_accent": "#ffffff",
     "success": "#3d7f45", "warning": "#9a6a12", "error": "#b03a3a", "readonly": "#8a6a10",
-    "info": "#2f6aa8", "highlight_row": "#3f6e9c33", "tooltip": "#ffffff",
+    "info": "#2f6aa8", "highlight_row": "#3f6e9c33", "object_row": "#3d7f4526", "tooltip": "#ffffff",
 }
 
 _mode = "dark"

@@ -21,7 +21,8 @@
   theme resolution, alternative switching, user display settings
 - 🟡 Fidelity limits: see PREVIEW_FIDELITY.md
 - ⏳ Gamepad input (keyboard mapping only); configurable key bindings for preview navigation
-- ⏳ Sub-screens of Configuration/Information; keyboard, passcode, charging and boot screens
+- ✅ On-screen keyboard, item counter, volume and brightness bars, Content Options with paged sections
+- ⏳ Other sub-screens of Configuration/Information; passcode, charging and boot screens
 
 ## Visual editing
 - ✅ Select, move, resize (handles), nudge (1/10 px), Alt+arrows resize, Shift constrain, snapping (edges,
@@ -97,7 +98,7 @@ Each dialog is one undo step.
 - ✅ Language selector in Device Settings, listing the languages the theme has files for
 - ✅ `.lab/` (the device's Theme Lab) is labelled as device state and kept unchanged
 - 🟡 Extra files such as `extra_credits.txt` and `preview.N.png` are recognised and kept, not generated
-- 🟡 Catalogue artwork is edited file by file (Asset Library, `assets.muxzip` editor); no assignment view
+- 🟡 Catalogue artwork is edited file by file (Asset Library, `assets.muxzip` editor); all MustardOS formats incl. SVG; Validate Theme reports unsupported SVG elements and pictures not named after a system; sample folder names are configurable
 
 ## Assets
 - ✅ Asset library with thumbnails, categories, resolution filter, metadata (real format detection)
@@ -165,3 +166,19 @@ Each dialog is one undo step.
 - ✅ Icons for every menu/toolbar action, dock toggles, context menus and file types, from one registry
 - ✅ Toolbar: Manage Resolutions and Manage Alternatives replace Generate Preview Image (now in the Project menu)
 - ✅ Fixed: a pending INI-editor live sync could re-apply old text right after Undo
+
+## Device feedback (0.13)
+
+- Catalogue Names tool: recognised/own/unknown system pictures, suggested names, safe batch rename, system name
+  lists loaded from `core.json`, text files or folders, plus custom systems kept in user settings.
+- Version-aware preview: keys read only by 2612 are previewed at their default for 2606 themes, tagged in the
+  Scheme Editor and reported by validation.
+- Reload Files from Disk (Ctrl+Alt+R, also on window activation).
+- Canvas selection marks every related property (▸), separate from the colour marker (◆).
+- Colour Editor deselection (click again, empty area, Esc, Clear).
+- Compact property names (display only); default rows left blank; synced Write to selectors.
+- Catalogue samples and catalogue assets sorted in natural alphabetical order.
+- 2606 grid label check (size 0 hides the label), header title off by default as on the device.
+- Validation export (txt, csv, md); freely resizable, remembered list columns.
+- Device Settings font choice (theme, MustardOS Noto Sans, any font file); navigation sounds in Preview
+  mode with mute; cyan centre guide; right-aligned counter and header title drag in the mouse direction.

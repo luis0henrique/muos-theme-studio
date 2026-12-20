@@ -27,7 +27,7 @@ from ..core import layout_json, menu_style
 from ..core.resolver import ThemeResolver
 from .assets import AssetCache, FontHandle, recolour
 from .elements import Element, KeyBinding as KB
-from .screens import Navigator, Screen
+from .screens import KEYBOARD_ROWS, KEYBOARD_WIDTHS, Navigator, Screen
 
 
 def qcolor(rgb: int, alpha: int = 255) -> QColor:
@@ -69,11 +69,33 @@ class DeviceSettings:
     show_network: bool = True
     show_battery: bool = True
     show_bluetooth: bool = False
-    show_title: bool = True
+    show_title: bool = False      # MustardOS: Customisation > Header Title, off by default
     menu_label: bool = True
     theme_scaling: int = 1        # 0 no scaling, 1 scale with letterbox (default), 2 stretch to screen
     video_wallpaper: bool = False # the user's Video Wallpaper setting
     background_scale: int = 2     # wallpaper: 0 native size, 1 fit inside, 2 fill/cover (default)
+    item_counter: bool = True     # the user's Menu Counter settings (folder and file counters)
+    font_source: str = "theme"    # the user's font: theme (theme fonts) | system (MustardOS Noto Sans) | file
+    font_file: str = ""           # a .ttf/.otf/.bin on this computer, used when font_source == "file"
+
+
+_FONT_FILES: dict[str, tuple[float, bytes]] = {}
+
+
+def _read_font_file(path: str) -> bytes | None:
+    """Bytes of a font file on this computer, re-read when it changes."""
+    import os
+    try:
+        mtime = os.path.getmtime(path)
+        hit = _FONT_FILES.get(path)
+        if hit and hit[0] == mtime:
+            return hit[1]
+        with open(path, "rb") as fh:
+            data = fh.read()
+        _FONT_FILES[path] = (mtime, data)
+        return data
+    except OSError:
+        return None
 
 
 @dataclass
@@ -106,17 +128,27 @@ class Renderer:
     def _v(self, sec: str, key: str, default=0):
         if self.style is not None and (sec, key) in self.style.values:
             return self.style.values[(sec, key)]
-        return self.r.value(self.module, sec, key, default)
+        return self.r.device_value(self.module, sec, key, default)
 
     def _layout(self):
         """The free layout in use: the one a menu style builds, else the theme's own."""
         return self.style.source if self.style is not None else layout_json.find_layout(self.r, self.module)
 
     def _font(self, section: str | None, grid: bool = False, scale: int = 100) -> FontHandle:
-        ref = self.r.font(self.module, section, grid=grid)
         size = self.r.font_size(self.module, section or "list", grid)
+        px = max(1, size * scale // 100)
+        dev = self.opts.device
+        if dev.font_source == "system":
+            from ..core.resolver import BUNDLED_FONT
+            if BUNDLED_FONT.exists():
+                return self.cache.font(BUNDLED_FONT.read_bytes(), BUNDLED_FONT.name, px)
+        elif dev.font_source == "file" and dev.font_file:
+            data = _read_font_file(dev.font_file)
+            if data:
+                return self.cache.font(data, dev.font_file, px)
+        ref = self.r.font(self.module, section, grid=grid)
         data = self.r.read_ref(ref) if ref else None
-        return self.cache.font(data, ref or "", max(1, size * scale // 100))
+        return self.cache.font(data, ref or "", px)
 
     def _image(self, ref: str | None, size: tuple[int, int] | None = None) -> QImage | None:
         if not ref:
@@ -393,6 +425,10 @@ class Renderer:
             img = self._image(overlay, (W, H))
             if img is not None:
                 p.drawImage(QRectF(0, 0, W, H), img)
+        if screen.counter and screen.items and self.opts.device.item_counter:
+            self._render_counter(p, nav, W)
+        if nav.status.progress in ("volume", "brightness"):
+            self._render_progress_bar(p, nav.status.progress, nav.status.progress_level, W, H)
         if nav.overlay:
             self._render_overlay(p, nav, W, H)
         if video:
@@ -482,7 +518,8 @@ class Renderer:
         else:
             tb = QRectF()
         self._add(Element("header.title", "Header title", "text", tb if not tb.isNull() else title_rect,
-                          x=[KB("header", "PADDING_LEFT")] if v("header", "HEADER_TEXT_ALIGN") in (0, 1) else [],
+                          x=[KB("header", "PADDING_LEFT")] if v("header", "HEADER_TEXT_ALIGN") in (0, 1) else
+                          ([KB("header", "PADDING_RIGHT", -1)] if v("header", "HEADER_TEXT_ALIGN") == 3 else []),
                           props=[("header", k) for k in ("HEADER_TEXT", "HEADER_TEXT_ALPHA", "HEADER_TEXT_ALIGN",
                                                           "PADDING_LEFT", "PADDING_RIGHT")]
                           + [("font", "FONT_HEADER_PAD_TOP"), ("font", "FONT_HEADER_PAD_BOTTOM"),
@@ -751,6 +788,8 @@ class Renderer:
                 art_img = self._image(art_ref)
             target = (f"{self.r.choice.folder + '/' if self.r.choice.folder else ''}image/grid/"
                       f"{self.module}/{it.glyph}.png") if screen.module == "muxlaunch" else ""
+            if screen.module != "muxlaunch" and screen.catalogue:   # the item's own catalogue file
+                target = f"catalogue/{screen.catalogue}/grid/{it.catalogue or it.label}.png"
             if entry is not None:
                 if carousel and entry.opacity <= 0:
                     continue                       # only there to slide in on the device
@@ -893,17 +932,22 @@ class Renderer:
                           and not (self.style is not None and menu_style.has_card_art(self.r)) else None)
 
     def _grid_item_images(self, screen: Screen, it) -> tuple[str | None, str | None]:
+        """grid.c update_grid_image_paths(): catalogue art by folder name, then system name, then default.
+
+        Explore Content and Collections show an empty cell when nothing matches (no glyph fallback there);
+        Applications use the app's own glyph, which lives outside the theme, so the item glyph stands in."""
         if screen.module == "muxlaunch" or not screen.catalogue:
             return self.r.grid_images(screen.module, it.glyph)
         if screen.catalogue == "Application":
-            img = self.r.catalogue_image("Application", it.catalogue or "app")
-            foc = self.r.catalogue_image("Application", f"{it.catalogue}_focused", fallback="default_focused")
+            name = it.catalogue or "app"
+            img = self.r.catalogue_image("Application", name)
+            foc = self.r.catalogue_image("Application", f"{name}_focused", fallback="default_focused")
+            if img is None:
+                img = self.r.glyph_icon(screen.module, it.glyph)
             return img, foc or img
-        img = self.r.catalogue_image(screen.catalogue, it.catalogue or it.label)
-        foc = self.r.catalogue_image(screen.catalogue, f"{it.catalogue or it.label}_focused",
-                                     fallback="default_focused")
-        if img is None:
-            img = self.r.glyph_icon(screen.module, it.glyph)
+        names = [n for n in (it.catalogue or it.label, it.system) if n]
+        img = self.r.catalogue_image(screen.catalogue, names)
+        foc = self.r.catalogue_image(screen.catalogue, [f"{n}_focused" for n in names], fallback="default_focused")
         return img, foc or img
 
     def _draw_cell(self, p: QPainter, cell: QRectF, it, focused: bool, img_ref, foc_ref,
@@ -1036,6 +1080,14 @@ class Renderer:
         self._text(p, font, box.adjusted(8, 4, -8, -4), name, 0xFFFFFF, 255, align=2)
         p.restore()
 
+    def _label_cannot_fit(self) -> bool:
+        """True when the theme targets a release without fit-to-text grid labels (2606 and older)."""
+        from ..core.versions import targets_release
+        try:
+            return targets_release(self.r.target_version())
+        except Exception:  # noqa: BLE001
+            return False
+
     def _render_current_label(self, p: QPainter, screen: Screen, nav: Navigator, W: int, H: int) -> None:
         v = self._v
         item = nav.focused_item()
@@ -1048,22 +1100,38 @@ class Renderer:
         pl, pr = v("grid", "CURRENT_ITEM_LABEL_TEXT_PADDING_LEFT"), v("grid", "CURRENT_ITEM_LABEL_TEXT_PADDING_RIGHT")
         pt, pb = v("grid", "CURRENT_ITEM_LABEL_TEXT_PADDING_TOP"), v("grid", "CURRENT_ITEM_LABEL_TEXT_PADDING_BOTTOM")
         w, h = v("grid", "CURRENT_ITEM_LABEL_WIDTH"), v("grid", "CURRENT_ITEM_LABEL_HEIGHT")
+        # MustardOS 2606 (LVGL 8) cannot fit the label to its text: with 0 the panel collapses to its padding
+        # and the text is clipped away.  2612 sizes it to the text.
+        collapsed = (w == 0 or h == 0) and self._label_cannot_fit()
         if w == 0:
-            w = min(W, font.width(item.label) + pl + pr)
+            w = pl + pr if collapsed else min(W, font.width(item.label) + pl + pr)
         if h == 0:
-            lines = font.wrap(item.label, max(1, w - pl - pr))
-            h = font.line_height * len(lines) + pt + pb
+            if collapsed:
+                h = pt + pb
+            else:
+                lines = font.wrap(item.label, max(1, w - pl - pr))
+                h = font.line_height * len(lines) + pt + pb
         x, y = self._align_rect(v("grid", "CURRENT_ITEM_LABEL_ALIGNMENT", 5), w, h,
                                 v("grid", "CURRENT_ITEM_LABEL_OFFSET_X"), v("grid", "CURRENT_ITEM_LABEL_OFFSET_Y"))
         rect = QRectF(x, y, w, h)
         keys = ("ALIGNMENT", "WIDTH", "HEIGHT", "OFFSET_X", "OFFSET_Y", "RADIUS", "BORDER_WIDTH", "BORDER",
                 "BORDER_ALPHA", "BACKGROUND", "BACKGROUND_ALPHA", "TEXT", "TEXT_ALPHA", "TEXT_ALIGNMENT")
-        self._add(Element("grid.label", "Current item label", "label", rect,
+        self._add(Element("grid.label", "Current item label", "label",
+                          rect if rect.width() >= 8 and rect.height() >= 8
+                          else QRectF(x, y, max(rect.width(), 8), max(rect.height(), 8)),
                           x=[KB("grid", "CURRENT_ITEM_LABEL_OFFSET_X")], y=[KB("grid", "CURRENT_ITEM_LABEL_OFFSET_Y")],
                           w=[KB("grid", "CURRENT_ITEM_LABEL_WIDTH")] if v("grid", "CURRENT_ITEM_LABEL_WIDTH") else [],
                           h=[KB("grid", "CURRENT_ITEM_LABEL_HEIGHT")] if v("grid", "CURRENT_ITEM_LABEL_HEIGHT") else [],
                           props=[("grid", f"CURRENT_ITEM_LABEL_{k}") for k in keys],
-                          note="Hidden when its text, background and border alphas are all 0.", group="grid"))
+                          note=("Invisible on this theme's MustardOS version: a width or height of 0 makes the "
+                                "label collapse (only MustardOS 2612 sizes it to the text). Set both."
+                                if collapsed else "Hidden when its text, background and border alphas are all 0."),
+                          group="grid"))
+        if collapsed:
+            if w > 0 and h > 0 and not self._hidden("grid.label"):   # the padding box still draws its background
+                self._fill_bg(p, rect, v("grid", "CURRENT_ITEM_LABEL_RADIUS"),
+                              v("grid", "CURRENT_ITEM_LABEL_BACKGROUND"), bg_alpha)
+            return
         if self._hidden("grid.label") or (text_alpha == 0 and bg_alpha == 0 and border_alpha == 0):
             return
         radius = v("grid", "CURRENT_ITEM_LABEL_RADIUS")
@@ -1157,11 +1225,14 @@ class Renderer:
             focused = idx == cur
             st = "FOCUS" if focused else "DEFAULT"
             rect = QRectF(x0, y0 + slot * m["panel"], m["width"], m["item_h"])
-            if fit:
+            # apply_size_to_content() skips rows with more than a label and a glyph: value rows
+            # (INIT_VALUE_ITEM) and the paged section header (list_frame.c) stay full width
+            if fit and not it.value and it.kind != "section":
                 fw = min(m["width"], text_x + font.width(it.label) + v("font", "FONT_LIST_PAD_RIGHT"))
                 rect.setLeft({1: (W - fw) / 2 + pad_left, 2: W - fw - (max(pad_left, 10) if styled else 0)}.get(align, x0))
                 rect.setWidth(fw)
             el_id = f"list.item.{slot}"
+            gfolder = ("section", "left") if it.kind == "section" else (self.module, it.glyph)
             self._add(Element(el_id, f"List item: {it.label}", "item", rect,
                               h=[KB("misc", "CONTENT_ITEM_HEIGHT")] if v("misc", "CONTENT_ITEM_HEIGHT") > 0 else [],
                               props=[("list", f"LIST_{st}_{k}") for k in (
@@ -1172,8 +1243,8 @@ class Renderer:
                                                               ("list", "LIST_DEFAULT_GLYPH_PAD_LEFT"),
                                                               ("font", "FONT_LIST_PAD_TOP"),
                                                               ("misc", "CONTENT_ITEM_COUNT")],
-                              asset_ref=self.r.glyph_file(self.module, it.glyph), asset_role="glyph",
-                              asset_target=f"glyph/{self.module}/{it.glyph}.png",
+                              asset_ref=self.r.glyph_file(*gfolder), asset_role="glyph",
+                              asset_target=f"glyph/{gfolder[0]}/{gfolder[1]}.png",
                               note=("Item height comes from CONTENT_HEIGHT / CONTENT_ITEM_COUNT"
                                     if v("misc", "CONTENT_ITEM_HEIGHT") <= 0 else ""), group="list"))
             bgc = v("list", f"LIST_{st}_BACKGROUND")
@@ -1185,6 +1256,9 @@ class Renderer:
                           v("list", f"LIST_{st}_GRADIENT_STOP"), gdir)
             self._border(p, rect, radius, v("list", f"LIST_{st}_BORDER_WIDTH", 5), v("list", f"LIST_{st}_INDICATOR"),
                          v("list", f"LIST_{st}_INDICATOR_ALPHA"), v("list", f"LIST_{st}_BORDER_SIDE", 4))
+            if it.kind == "section":
+                self._render_section_row(p, font, rect, it, st, glyph_px, gpl, m["item_h"])
+                continue
             if not glyph_alpha_off:
                 ref = self.r.glyph_file(self.module, it.glyph)
                 img = self._sized_glyph(ref, glyph_px)
@@ -1208,8 +1282,33 @@ class Renderer:
                 elif align == 2 and not fit:
                     tr_.setRight(rect.right() - edge)
             colour_key = "LIST_DISABLED_TEXT" if it.disabled else f"LIST_{st}_TEXT"
+            if it.value:                                # theme.c apply_theme_list_value(): right-aligned, same font
+                vw = min(font.width(it.value), tr_.width() / 2)
+                self._text(p, font, QRectF(tr_.right() - vw, tr_.top(), vw, tr_.height()), it.value,
+                           v("list", f"LIST_{st}_TEXT"), v("list", f"LIST_{st}_TEXT_ALPHA"), align=3, mode="dot")
+                tr_.setRight(tr_.right() - vw - 10)
             self._text(p, font, tr_, it.label, v("list", colour_key), v("list", colour_key + "_ALPHA"),
                        align=1 if fit or not styled else align + 1)
+
+    def _render_section_row(self, p: QPainter, font, rect: QRectF, it, st: str, glyph_px: int, gpl: int,
+                            item_h: int) -> None:
+        """list_frame.c build_bar(): a list row with glyph/section/left, the centred page label and
+        glyph/section/right (inset by the glyph padding on both sides)."""
+        v = self._v
+        for name in ("left", "right"):
+            img = self._sized_glyph(self.r.glyph_file("section", name), glyph_px)
+            if img is None:
+                continue
+            x = rect.left() + gpl if name == "left" else rect.right() - gpl - img.width()
+            self._draw_image(p, img, QRectF(x, rect.top() + (rect.height() - img.height()) / 2,
+                                            img.width(), img.height()),
+                             v("list", f"LIST_{st}_GLYPH_ALPHA"), v("list", f"LIST_{st}_GLYPH_RECOLOUR"),
+                             v("list", f"LIST_{st}_GLYPH_RECOLOUR_ALPHA"))
+        inset = gpl + item_h
+        tpad = v("font", "FONT_LIST_PAD_TOP") - v("font", "FONT_LIST_PAD_BOTTOM")
+        self._text(p, font, QRectF(rect.left() + inset, rect.top() + tpad, max(0.0, rect.width() - 2 * inset),
+                                   rect.height()), it.label, v("list", f"LIST_{st}_TEXT"),
+                   v("list", f"LIST_{st}_TEXT_ALPHA"), align=2, mode="dot")
 
     def _render_box_art(self, p: QPainter, hh: int, fh: int, W: int, H: int) -> None:
         """Box art placeholder for content items (real art comes from the user's catalogue)."""
@@ -1287,11 +1386,176 @@ class Renderer:
                          v("image_list", "IMAGE_LIST_RECOLOUR_ALPHA"), v("image_list", "IMAGE_LIST_RADIUS"))
 
     # =============================================================== overlays
+    # ================================================================ counter / volume and brightness bar
+    def _render_counter(self, p: QPainter, nav: Navigator, W: int) -> None:
+        """init_ui_item_counter() (common/ui/common.c): a size-to-content label at the top, offset by the theme."""
+        v = self._v
+        font = self._font(None)
+        text = f"{nav.index + 1}{self._v('counter', 'COUNTER_TEXT_SEPARATOR', ' / ')}" \
+               f"{len(nav.screen.items)}"
+        pad = v("counter", "COUNTER_PADDING_AROUND", 5)
+        w, h = font.width(text) + 2 * pad, font.line_height + 2 * pad
+        align, side = v("counter", "COUNTER_ALIGNMENT", 0), v("counter", "COUNTER_PADDING_SIDE", 15)
+        x = (W - w) / 2 if align == 1 else (W - side - w) if align == 2 else side
+        rect = QRectF(x, v("counter", "COUNTER_PADDING_TOP", 0), w, h)
+        self._add(Element("counter", "Item counter", "counter", rect,
+                          # LV_ALIGN_TOP_RIGHT uses x = -PADDING_SIDE: dragging right lowers the padding
+                          x=[KB("counter", "COUNTER_PADDING_SIDE", -1.0 if align == 2 else 1.0)]
+                          if align in (0, 2) else [],
+                          y=[KB("counter", "COUNTER_PADDING_TOP")],
+                          props=[("counter", k) for k in (
+                              "COUNTER_ALIGNMENT", "COUNTER_PADDING_TOP", "COUNTER_PADDING_SIDE",
+                              "COUNTER_PADDING_AROUND", "COUNTER_TEXT", "COUNTER_TEXT_ALPHA", "COUNTER_BACKGROUND",
+                              "COUNTER_BACKGROUND_ALPHA", "COUNTER_BORDER_COLOUR", "COUNTER_BORDER_ALPHA",
+                              "COUNTER_BORDER_WIDTH", "COUNTER_RADIUS", "COUNTER_TEXT_SEPARATOR",
+                              "COUNTER_TEXT_FADE_TIME")],
+                          note="Shown when the user turns on the folder or file counter. With a fade time it "
+                               "disappears a moment after each move; the preview keeps it visible."))
+        if self._hidden("counter"):
+            return
+        radius = v("counter", "COUNTER_RADIUS")
+        self._fill_bg(p, rect, radius, v("counter", "COUNTER_BACKGROUND"), v("counter", "COUNTER_BACKGROUND_ALPHA"))
+        self._border(p, rect, radius, v("counter", "COUNTER_BORDER_WIDTH"), v("counter", "COUNTER_BORDER_COLOUR"),
+                     v("counter", "COUNTER_BORDER_ALPHA"))
+        self._text(p, font, rect, text, v("counter", "COUNTER_TEXT", 0xFFFFFF), v("counter", "COUNTER_TEXT_ALPHA"),
+                   align=2, mode="clip")
+
+    def _render_progress_bar(self, p: QPainter, kind: str, level: int, W: int, H: int) -> None:
+        """The volume / brightness panel of common/ui/common.c: a row (space evenly) of glyph and bar."""
+        v = self._v
+        pw, ph = v("bar", "BAR_WIDTH", W - 25), v("bar", "BAR_HEIGHT", 42)
+        rect = QRectF((W - pw) / 2, v("bar", "BAR_Y_POS", H - 96), pw, ph)
+        prefix = "volume" if kind == "volume" else "bright"
+        step = 3 if level > 70 else 2 if level > 35 else 1 if level > 0 else 0
+        ref = self.r.glyph_icon("bar", f"{prefix}_{step}")
+        name = "Volume bar" if kind == "volume" else "Brightness bar"
+        self._add(Element("bar", name, "bar", rect, y=[KB("bar", "BAR_Y_POS")], w=[KB("bar", "BAR_WIDTH")],
+                          h=[KB("bar", "BAR_HEIGHT")],
+                          props=[("bar", k) for k in (
+                              "BAR_WIDTH", "BAR_HEIGHT", "BAR_Y_POS", "BAR_BACKGROUND", "BAR_BACKGROUND_ALPHA",
+                              "BAR_BORDER", "BAR_BORDER_ALPHA", "BAR_RADIUS", "BAR_PROGRESS_WIDTH",
+                              "BAR_PROGRESS_HEIGHT", "BAR_PROGRESS_BACKGROUND", "BAR_PROGRESS_BACKGROUND_ALPHA",
+                              "BAR_PROGRESS_ACTIVE_BACKGROUND", "BAR_PROGRESS_ACTIVE_BACKGROUND_ALPHA",
+                              "BAR_PROGRESS_RADIUS", "BAR_ICON", "BAR_ICON_ALPHA")],
+                          asset_ref=ref, asset_role="glyph", asset_target=f"glyph/bar/{prefix}_{step}.png",
+                          note=f"Shown while the user changes the {'volume' if kind == 'volume' else 'brightness'}. "
+                               f"The glyph is glyph/bar/{prefix}_0 to _3 by level (here {level}%)."))
+        if self._hidden("bar"):
+            return
+        radius = v("bar", "BAR_RADIUS", 3)
+        self._fill_bg(p, rect, radius, v("bar", "BAR_BACKGROUND"), v("bar", "BAR_BACKGROUND_ALPHA"))
+        self._border(p, rect, radius, 2, v("bar", "BAR_BORDER"), v("bar", "BAR_BORDER_ALPHA"))
+        img = self._image(ref)
+        iw = img.width() if img is not None and not img.isNull() else 0
+        bw, bh = v("bar", "BAR_PROGRESS_WIDTH", W - 90), v("bar", "BAR_PROGRESS_HEIGHT", 16)
+        p.save()
+        p.setClipRect(rect)                                      # LVGL clips children to the panel
+        inner = rect.adjusted(2, 2, -2, -2)
+        gap = max(0.0, (inner.width() - iw - bw) / 3)          # LV_FLEX_ALIGN_SPACE_EVENLY
+        x = inner.left() + gap
+        if iw:
+            self._draw_image(p, img, QRectF(x, inner.center().y() - img.height() / 2, iw, img.height()), 255,
+                             v("bar", "BAR_ICON"), v("bar", "BAR_ICON_ALPHA"))
+            x += iw + gap
+        track = QRectF(x, inner.center().y() - bh / 2, bw, bh)
+        pr = v("bar", "BAR_PROGRESS_RADIUS", 3)
+        self._fill_bg(p, track, pr, v("bar", "BAR_PROGRESS_BACKGROUND"), v("bar", "BAR_PROGRESS_BACKGROUND_ALPHA"))
+        if level > 0:
+            self._fill_bg(p, QRectF(track.left(), track.top(), bw * min(level, 100) / 100, bh), pr,
+                          v("bar", "BAR_PROGRESS_ACTIVE_BACKGROUND"), v("bar", "BAR_PROGRESS_ACTIVE_BACKGROUND_ALPHA"))
+        p.restore()
+
+    # ================================================================ on-screen keyboard
+    def _render_keyboard(self, p: QPainter, nav: Navigator, W: int, H: int) -> None:
+        """osk.c init_osk() + ui_<screen>.c entry panel: dimmed screen, a column (centred, 5 px apart) of the text
+        field, the key matrix (5/6 x 5/9 of the screen) and the keyboard's own button hints."""
+        v = self._v
+        ov = nav.overlay
+        font = self._font(None)
+        p.fillRect(QRectF(0, 0, W, H), QColor(0, 0, 0, 128))
+        mw, mh = W * 5 // 6, H * 5 // 9
+        fh = font.line_height + 12 + 4
+        ftarget = self._glyph_target(self.opts.device.glyph_size_footer, "FOOTER", int(v("footer", "FOOTER_HEIGHT",
+                                                                                        42) * 3 / 4))
+        hints = []
+        for (glyph, text) in zip(("a", "b", "x", "y"), ov.options or ["Type", "Backspace", "Cancel", "Space"]):
+            nav_key = f"NAV_{glyph.upper()}"
+            ga = v("navigation", f"{nav_key}_GLYPH_ALPHA", 255)
+            img = self._sized_glyph(self.r.glyph_icon("footer", glyph), ftarget) if ga > 0 else None
+            hints.append((img, nav_key, text))
+        hint_h = max([font.line_height] + [i.height() for i, _, _ in hints if i is not None])
+        total = fh + 5 + mh + 5 + hint_h
+        top = (H - total) / 2
+        radius = v("keyboard", "OSK_RADIUS", 3)
+        field = QRectF((W - mw) / 2, top, mw, fh)
+        self._fill_bg(p, field, radius, v("keyboard", "OSK_BACKGROUND"), v("keyboard", "OSK_BACKGROUND_ALPHA"))
+        self._border(p, field, radius, 2, v("keyboard", "OSK_BORDER"), v("keyboard", "OSK_BORDER_ALPHA"))
+        self._text(p, font, field.adjusted(8, 0, -8, 0), ov.title, v("keyboard", "OSK_TEXT", 0xFFFFFF),
+                   v("keyboard", "OSK_TEXT_ALPHA", 255), align=1)
+        matrix = QRectF((W - mw) / 2, field.bottom() + 5, mw, mh)
+        self._fill_bg(p, matrix, radius, v("keyboard", "OSK_BACKGROUND"), v("keyboard", "OSK_BACKGROUND_ALPHA"))
+        self._border(p, matrix, radius, 2, v("keyboard", "OSK_BORDER"), v("keyboard", "OSK_BORDER_ALPHA"))
+        inner = matrix.adjusted(2 + 10, 2 + 10, -(2 + 5), -(2 + 5))
+        gap, rows = 10, len(KEYBOARD_ROWS)
+        rh = (inner.height() - gap * (rows - 1)) / rows
+        ir = v("keyboard", "OSK_ITEM_RADIUS", 3)
+        index = 0
+        for r, keys in enumerate(KEYBOARD_ROWS):
+            units = [KEYBOARD_WIDTHS.get((r, c), 1) for c in range(len(keys))]
+            unit_w = (inner.width() - gap * (len(keys) - 1)) / sum(units)
+            x = inner.left()
+            y = inner.top() + r * (rh + gap)
+            for c, key in enumerate(keys):
+                kr = QRectF(x, y, unit_w * units[c], rh)
+                focus = index == ov.selected
+                sfx = "_FOCUS" if focus else ""
+                sa = v("keyboard", f"OSK_ITEM_SHADOW_ALPHA{sfx}", 255 if not focus else 96)
+                if sa > 0:
+                    p.fillPath(self._rounded(kr.translated(v("keyboard", f"OSK_ITEM_SHADOW_X_OFFSET{sfx}", 2),
+                                                           v("keyboard", f"OSK_ITEM_SHADOW_Y_OFFSET{sfx}", 2)), ir),
+                               qcolor(v("keyboard", f"OSK_ITEM_SHADOW_COLOUR{sfx}"), sa))
+                bg = "OSK_ITEM_BACKGROUND_FOCUS" if focus else "OSK_ITEM_BACKGROUND"
+                bd = "OSK_ITEM_BORDER_FOCUS" if focus else "OSK_ITEM_BORDER"
+                self._fill_bg(p, kr, ir, v("keyboard", bg), v("keyboard", bg + "_ALPHA", 255))
+                self._border(p, kr, ir, 3 if focus else 1, v("keyboard", bd), v("keyboard", bd + "_ALPHA", 255))
+                tk = "OSK_TEXT_FOCUS" if focus else "OSK_TEXT"
+                self._text(p, font, kr, key, v("keyboard", tk, 0xFFFFFF), v("keyboard", tk + "_ALPHA", 255),
+                           align=2, mode="clip")
+                x += kr.width() + gap
+                index += 1
+        # button hints: glyph + label pairs, 7 px apart inside a pair, 23 px between pairs, centred
+        widths = [((img.width() + 7) if img is not None else 0) + font.width(text) for img, _, text in hints]
+        x = (W - (sum(widths) + 23 * (len(hints) - 1))) / 2
+        hy = matrix.bottom() + 5
+        for (img, nav_key, text), w in zip(hints, widths):
+            if img is not None:
+                self._draw_image(p, img, QRectF(x, hy + (hint_h - img.height()) / 2, img.width(), img.height()),
+                                 v("navigation", f"{nav_key}_GLYPH_ALPHA", 255), v("navigation", f"{nav_key}_GLYPH", 0),
+                                 v("navigation", f"{nav_key}_GLYPH_RECOLOUR_ALPHA", 255))
+                x += img.width() + 7
+            self._text(p, font, QRectF(x, hy, font.width(text) + 1, hint_h), text, v("keyboard", "OSK_TEXT", 0xFFFFFF),
+                       v("keyboard", "OSK_TEXT_ALPHA", 255), align=1, mode="clip")
+            x += font.width(text) + 23
+        self._add(Element("keyboard", "On-screen keyboard", "keyboard", field.united(matrix),
+                          props=[("keyboard", k) for k in (
+                              "OSK_BACKGROUND", "OSK_BACKGROUND_ALPHA", "OSK_BORDER", "OSK_BORDER_ALPHA", "OSK_RADIUS",
+                              "OSK_TEXT", "OSK_TEXT_ALPHA", "OSK_TEXT_FOCUS", "OSK_TEXT_FOCUS_ALPHA",
+                              "OSK_ITEM_BACKGROUND", "OSK_ITEM_BACKGROUND_ALPHA", "OSK_ITEM_BACKGROUND_FOCUS",
+                              "OSK_ITEM_BACKGROUND_FOCUS_ALPHA", "OSK_ITEM_BORDER", "OSK_ITEM_BORDER_ALPHA",
+                              "OSK_ITEM_BORDER_FOCUS", "OSK_ITEM_BORDER_FOCUS_ALPHA", "OSK_ITEM_RADIUS",
+                              "OSK_ITEM_SHADOW_COLOUR", "OSK_ITEM_SHADOW_ALPHA", "OSK_ITEM_SHADOW_X_OFFSET",
+                              "OSK_ITEM_SHADOW_Y_OFFSET", "OSK_ITEM_SHADOW_COLOUR_FOCUS", "OSK_ITEM_SHADOW_ALPHA_FOCUS",
+                              "OSK_ITEM_SHADOW_X_OFFSET_FOCUS", "OSK_ITEM_SHADOW_Y_OFFSET_FOCUS")],
+                          note="Size and layout are fixed by MustardOS (5/6 of the screen wide, 5/9 high); the "
+                               "theme sets colours, borders, radii and key shadows. Arrow keys move the focus."))
+
     def _render_overlay(self, p: QPainter, nav: Navigator, W: int, H: int) -> None:
         v = self._v
         ov = nav.overlay
         font = self._font(None)
-        if ov.kind == "help":
+        if ov.kind == "keyboard":
+            self._render_keyboard(p, nav, W, H)
+        elif ov.kind == "help":
             p.fillRect(QRectF(0, 0, W, H), QColor(0, 0, 0, 155))
             rect = QRectF(W * 0.05, H * 0.05, W * 0.9, H * 0.9)
             radius = v("help", "HELP_RADIUS")

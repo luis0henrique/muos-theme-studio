@@ -553,6 +553,36 @@ class ThemeProject:
         self._index = None
         self._emit(set(), "reload")
 
+    # ------------------------------------------------------------ outside changes
+    def disk_signature(self) -> dict[str, tuple[float, int]]:
+        """(modification time, size) of every file on disk, to notice changes made outside the editor."""
+        out: dict[str, tuple[float, int]] = {}
+        base = os.path.join(str(self.root), "")
+        if not self.root.exists():
+            return out
+        for r, _dirs, names in os.walk(self.root):
+            prefix = r[len(base):].replace(os.sep, "/") if r.startswith(base) else ""
+            prefix = prefix + "/" if prefix else ""
+            for n in names:
+                try:
+                    st = os.stat(os.path.join(r, n))
+                except OSError:
+                    continue
+                out[prefix + n] = (st.st_mtime, st.st_size)
+        return out
+
+    def reload_from_disk(self) -> list[str]:
+        """Pick up files added, changed or removed outside the editor. Unsaved edits made in the editor are kept
+        (they win over the disk copy). Returns the files whose unsaved edits hide a newer disk copy."""
+        kept = sorted(rel for rel in set(self.overlay) | self._ini_dirty if (self.root / rel).is_file())
+        for rel in list(self._ini):
+            if rel not in self._ini_dirty and rel not in self.overlay:
+                del self._ini[rel]
+        self._index = None
+        self._find_cache = {}
+        self._emit(set(), "reload")
+        return kept
+
     def materialize(self, dest: Path) -> None:
         """Write the current (unsaved-inclusive) theme into dest (used by export)."""
         self._flush_inis_copy_to(dest)

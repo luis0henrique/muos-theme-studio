@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, 
 
 from .. import __version__
 from ..core.assets import classify
-from ..core.constants import MODULES
+from ..core.constants import CATALOGUE_FORMATS, MODULES
 from ..core.resolutions import detect_resolutions, pretty
 from ..core.export import ExportOptions, export_theme
 from ..core.project import ThemeProject, app_cache_dir
@@ -54,7 +54,7 @@ DOCK_MIN_WIDTH = 160          # docks can be narrowed this far; their contents w
 DOCK_ICONS = {"dock_explorer": "folder", "dock_assets": "library-photo", "dock_inspector": "adjustments",
               "dock_colours": "color-swatch", "dock_scheme": "list-details", "dock_raw": "file-code",
               "dock_validation": "circle-check", "dock_device": "settings"}
-SCREENS = ["muxlaunch", "muxplore", "muxcollect", "muxhistory", "muxapp", "muxinfo", "muxconfig"]
+SCREENS = ["muxlaunch", "muxplore", "muxcollect", "muxhistory", "muxapp", "muxinfo", "muxconfig", "muxoption"]
 
 
 class WelcomePage(QWidget):
@@ -323,6 +323,7 @@ class MainWindow(QMainWindow):
         self.assets = AssetLibrary(self.ctl)
         self.inspector = Inspector(self.ctl)
         self.scheme = SchemeEditor(self.ctl)
+        self.scheme.panel.compact = bool(self.prefs.get("compact_names", True))
         self.raw = RawEditor(self.ctl)
         self.validation = ValidationPanel(self.ctl)
         self.d_explorer = self._dock("Project Explorer", self.explorer, Qt.LeftDockWidgetArea, "dock_explorer")
@@ -412,6 +413,31 @@ class MainWindow(QMainWindow):
         self.language_combo.currentIndexChanged.connect(
             lambda _i: self.ctl.set_language(self.language_combo.currentData()))
         f.addRow("Language", self.language_combo)
+        fs = QComboBox()
+        for label, v in (("Theme fonts (default)", "theme"), ("MustardOS font (Noto Sans)", "system"),
+                         ("Font file on this computer…", "file")):
+            fs.addItem(label, v)
+        fs.setToolTip("The device's Customisation font option. Theme fonts (.ttf, .otf and .bin from the theme's "
+                      "font folders) are always drawn as the device draws them; the other choices preview the "
+                      "MustardOS font or try any .ttf, .otf or .bin file before you add it to the theme.")
+
+        def font_changed(_i, combo=fs):
+            v = combo.currentData()
+            if v == "file":
+                path, _f = QFileDialog.getOpenFileName(self, "Preview a Font", ds.font_file or "",
+                                                       "Fonts (*.ttf *.otf *.bin);;All files (*)")
+                if not path:
+                    combo.blockSignals(True)
+                    combo.setCurrentIndex(combo.findData(ds.font_source))
+                    combo.blockSignals(False)
+                    return
+                ds.font_file = path
+                combo.setToolTip(f"Previewing {path}")
+            ds.font_source = v
+            self.ctl.previewChanged.emit()
+        fs.currentIndexChanged.connect(font_changed)
+        self._font_source_combo = fs
+        f.addRow("Font", fs)
         self._fill_languages()
         f.addRow(heading("Interface"))
 
@@ -432,6 +458,9 @@ class MainWindow(QMainWindow):
             c = QCheckBox()
             c.setChecked(getattr(ds, attr))
             c.toggled.connect(lambda v, a=attr: (setattr(ds, a, v), self.ctl.previewChanged.emit()))
+            if attr == "show_title":
+                c.setToolTip("The device's Customisation › Header Title option. MustardOS hides the screen name "
+                             "by default, so the header title appears only for users who switch it on.")
             f.addRow(label, c)
         bat = QComboBox()
         for v in (100, 80, 50, 20, 10):
@@ -447,12 +476,129 @@ class MainWindow(QMainWindow):
         net.setChecked(True)
         net.toggled.connect(lambda v: (setattr(self.ctl.nav.status, "network", v), self.ctl.previewChanged.emit()))
         f.addRow("Wi-Fi connected", net)
-        self._status_widgets = (bat, chg, net)
+        cnt = QCheckBox()
+        cnt.setChecked(ds.item_counter)
+        cnt.setToolTip("The folder and file counter (\"3 / 18\") that MustardOS shows on content screens when the "
+                       "user turns it on. Styled by the theme's [counter] keys.")
+        cnt.toggled.connect(lambda v: (setattr(ds, "item_counter", v), self.ctl.previewChanged.emit()))
+        f.addRow("Item counter", cnt)
+        bar = QComboBox()
+        for label, v in (("None", ""), ("Volume", "volume"), ("Brightness", "brightness")):
+            bar.addItem(label, v)
+        bar.setToolTip("Show the bar MustardOS draws while the volume or brightness changes ([bar] keys and "
+                       "glyph/bar pictures).")
+        lvl = QComboBox()
+        for v in (0, 30, 60, 100):
+            lvl.addItem(f"{v}%", v)
+        lvl.setCurrentIndex(2)
+        lvl.setToolTip("Level shown on the bar. It also picks the glyph: _0 at 0%, _1 up to 35%, _2 up to 70%, "
+                       "_3 above.")
+        bar.currentIndexChanged.connect(lambda _i: (setattr(self.ctl.nav.status, "progress", bar.currentData()),
+                                                    self.ctl.previewChanged.emit()))
+        lvl.currentIndexChanged.connect(lambda _i: (setattr(self.ctl.nav.status, "progress_level", lvl.currentData()),
+                                                    self.ctl.previewChanged.emit()))
+        f.addRow("Volume/brightness bar", bar)
+        f.addRow("Bar level", lvl)
+        self._status_widgets = (bat, chg, net, bar, lvl)
+        f.addRow(heading("Content"))
+        folders_btn = QPushButton("Sample folders…")
+        folders_btn.setToolTip("Use the names of your own content folders in Explore Content, so the preview "
+                               "finds the same catalogue pictures (catalogue/Folder/grid) as your device.")
+        folders_btn.clicked.connect(self.edit_sample_folders)
+        self._sample_folders_btn = folders_btn
+        f.addRow("Explore Content", folders_btn)
+        self._apply_sample_folders(self.prefs.get("sample_folders", ""))
         area = QScrollArea()
         area.setWidget(w)
         area.setWidgetResizable(True)
         area.setFrameShape(QScrollArea.NoFrame)
         return area
+
+    def reload_from_disk(self, quiet: bool = False) -> None:
+        """File → Reload Files from Disk, and automatically when the window is activated after outside changes."""
+        proj = self.ctl.project
+        if proj is None:
+            return
+        kept = proj.reload_from_disk()
+        self._disk_sig = proj.disk_signature()
+        self.ctl.invalidate()
+        msg = "Files reloaded from disk"
+        if kept:
+            msg += f" ({len(kept)} file(s) with unsaved edits kept as edited: {', '.join(kept[:3])}" + \
+                   ("…" if len(kept) > 3 else "") + ")"
+        self.statusBar().showMessage(msg, 6000)
+
+    def _toggle_sounds(self, on: bool) -> None:
+        self.prefs.set("nav_sounds", bool(on))
+        self.canvas.sounds.enabled = bool(on)
+
+    def _toggle_compact(self, on: bool) -> None:
+        self.prefs.set("compact_names", bool(on))
+        self.scheme.set_compact(bool(on))
+
+    def _remember_disk(self, *_a) -> None:
+        """Note the files on disk (after opening or saving) so later outside changes can be told apart."""
+        proj = self.ctl.project
+        self._disk_sig = proj.disk_signature() if proj is not None and proj.source_kind == "directory" else None
+
+    def _check_outside_changes(self) -> None:
+        proj = self.ctl.project
+        if proj is None or proj.source_kind != "directory":
+            return
+        sig = proj.disk_signature()
+        old = getattr(self, "_disk_sig", None)
+        self._disk_sig = sig
+        if old is not None and old != sig:
+            self.reload_from_disk()
+
+    def changeEvent(self, e) -> None:  # noqa: N802
+        super().changeEvent(e)
+        from PySide6.QtCore import QEvent
+        if e.type() == QEvent.ActivationChange and self.isActiveWindow():
+            QTimer.singleShot(0, self._check_outside_changes)
+
+    def catalogue_names(self) -> None:
+        if self.ctl.project is None:
+            return
+        from .dialogs.catalogue_names import CatalogueNamesDialog
+        CatalogueNamesDialog(self).exec()
+
+    def toggle_keyboard(self) -> None:
+        self.ctl.nav.show_keyboard()
+        self.ctl.previewChanged.emit()
+
+    def _apply_sample_folders(self, text: str) -> None:
+        from ..preview.screens import parse_sample_folders
+        folders = parse_sample_folders(text)
+        self.ctl.nav.set_sample_folders(folders or None)
+        self._sample_folders_btn.setText(f"Sample folders ({len(folders)})…" if folders else "Sample folders…")
+        self.ctl.previewChanged.emit()
+
+    def edit_sample_folders(self) -> None:
+        """Let the user list their SD content folders (optionally with the system each is assigned to)."""
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QVBoxLayout
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Sample folders")
+        lay = QVBoxLayout(dlg)
+        info = QLabel("One content folder per line, named exactly as on your SD card. MustardOS looks for "
+                      "<i>catalogue/Folder/grid/&lt;folder name&gt;</i>, then the name of the system the folder "
+                      "is assigned to, then <i>default</i>. To preview the second step too, add the system "
+                      "after an equals sign:<br><tt>Commodore - Amiga = Commodore Amiga</tt><br>"
+                      "Leave the list empty to use the built-in sample folders.")
+        info.setWordWrap(True)
+        lay.addWidget(info)
+        ed = QPlainTextEdit(self.prefs.get("sample_folders", "") or "")
+        ed.setPlaceholderText("Commodore - Amiga = Commodore Amiga\nNintendo - Game Boy\nArcade")
+        lay.addWidget(ed)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        lay.addWidget(bb)
+        dlg.resize(520, 420)
+        if dlg.exec():
+            text = ed.toPlainText()
+            self.prefs.set("sample_folders", text)
+            self._apply_sample_folders(text)
 
     def _fill_languages(self) -> None:
         from ..core.extras import theme_languages
@@ -562,6 +708,19 @@ class MainWindow(QMainWindow):
         self.a_leds = A("&LED Colours…", lambda: self.edit_leds())
         self.a_random = A("Next Random &Wallpaper", lambda: self.ctl.next_random_wallpaper(),
                           tip="Show another of the theme's numbered wallpapers")
+        self.a_compact = A("Compact Property &Names", self._toggle_compact, checkable=True,
+                           tip="Shorter names in the Scheme Editor (BG for Background, no repeated section or state "
+                               "words). Only the display changes: files and keys keep their names")
+        self.a_sounds = A("Navigation &Sounds", self._toggle_sounds, checkable=True,
+                          tip="Play the theme's sound/*.wav files in Preview mode as the device does (navigate, "
+                              "confirm, back, help…). Untick to mute")
+        self.a_reload = A("&Reload Files from Disk", lambda: self.reload_from_disk(), "Ctrl+Alt+R",
+                          tip="Pick up pictures, fonts and other files changed outside the editor (unsaved edits are "
+                              "kept)")
+        self.a_keyboard = A("On-screen &Keyboard", self.toggle_keyboard,
+                            tip="Show or hide the on-screen keyboard ([keyboard] keys), as when naming a collection")
+        self.a_catnames = A("&Catalogue Names…", self.catalogue_names,
+                            tip="Check that the Folder pictures are named the way MustardOS recognises, and rename them")
         self.a_play = A("Play Interface &Sound…", self.play_sound)
         self.a_docs = A("&Documentation", self.show_docs, QKeySequence.HelpContents)
         self.a_online = A("MustardOS Theme Docs (online)", lambda: QDesktopServices.openUrl(QUrl(DOCS_ONLINE)))
@@ -592,6 +751,7 @@ class MainWindow(QMainWindow):
             m.addAction(a)
         m.addSeparator()
         m.addAction(self.a_import)
+        m.addAction(self.a_reload)
         m.addSeparator()
         m.addAction(self.a_close)
         m.addAction(self.a_exit)
@@ -613,6 +773,12 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction(self.a_mode)
         m.addAction(self.a_random)
+        m.addAction(self.a_keyboard)
+        m.addAction(self.a_compact)
+        self.a_compact.setChecked(bool(self.prefs.get("compact_names", True)))
+        m.addAction(self.a_sounds)
+        self.a_sounds.setChecked(bool(self.prefs.get("nav_sounds", True)))
+        self.canvas.sounds.enabled = self.a_sounds.isChecked()
         m.addSeparator()
         m.addAction(self.a_simple)
         m.addAction(self.a_advanced)
@@ -636,7 +802,7 @@ class MainWindow(QMainWindow):
             m.addAction(a)
         m = mb.addMenu("&Tools")
         for a in (self.a_assetmgr, self.a_schemeed, self.a_fonts, self.a_glyphs, self.a_colours, self.a_batch,
-                  self.a_resinspect, self.a_muxzip, self.a_compare, self.a_play):
+                  self.a_resinspect, self.a_muxzip, self.a_catnames, self.a_compare, self.a_play):
             m.addAction(a)
         m.addSeparator()
         for a in (self.a_splash, self.a_music, self.a_packs, self.a_leds):
@@ -710,12 +876,35 @@ class MainWindow(QMainWindow):
             self.target_combo.addItem(label, v)
         self.target_combo.setToolTip("Which scheme file receives visual edits from the canvas")
         self.target_combo.currentIndexChanged.connect(self._target_combo_changed)
+        self._syncing_target = False
         pb.addWidget(self.target_combo)
         self._syncing = False
 
     def _target_combo_changed(self, _i: int) -> None:
+        if self.target_combo.currentData() == "file":       # shown while the Scheme Editor writes to one file
+            return
         self.ctl.policy.target = self.target_combo.currentData()
         self.ctl.policy.scope = ""            # the Advanced choice replaces the Simple "Changes apply to"
+        if hasattr(self, "scheme") and not self._syncing_target:
+            self.scheme.panel.explicit_target = None     # one setting: the Scheme Editor's selector follows
+            self.scheme._refresh_targets()
+
+    def _scheme_target_changed(self, _i: int) -> None:
+        """The Scheme Editor's Write to and the toolbar's are one setting; a single file shows as 'Custom'."""
+        self._syncing_target = True
+        try:
+            kind, val = self.scheme.target.currentData()
+            i = self.target_combo.findData(val if kind == "policy" else "file")
+            if i < 0 and kind == "file":
+                self.target_combo.addItem("One file (Scheme Editor)", "file")
+                i = self.target_combo.count() - 1
+            self.target_combo.setCurrentIndex(i)
+            if kind != "file":
+                j = self.target_combo.findData("file")
+                if j >= 0:
+                    self.target_combo.removeItem(j)
+        finally:
+            self._syncing_target = False
 
     def _apply_icons(self) -> None:
         """All action icons come from the central registry (icons.ACTION_ICONS)."""
@@ -825,6 +1014,7 @@ class MainWindow(QMainWindow):
         c = self.ctl
         c.projectChanged.connect(self._project_changed)
         c.dirtyChanged.connect(self._dirty_changed)
+        c.dirtyChanged.connect(lambda dirty: None if dirty else self._remember_disk())
         c.selectionChanged.connect(self._sel_changed)
         c.previewChanged.connect(self._preview_changed)
         c.contentChanged.connect(lambda ev: self._fill_languages() if ev.kind != "content" else None)
@@ -842,6 +1032,8 @@ class MainWindow(QMainWindow):
         self.inspector.replaceAsset.connect(self.replace_element_asset)
         self.inspector.locateFile.connect(self._locate)
         self.colours.highlightChanged.connect(self.scheme.highlight)
+        c.selectionChanged.connect(lambda el: self.scheme.show_object(self._object_keys(el)))
+        self.scheme.target.activated.connect(self._scheme_target_changed)
         self.colours.revealRequested.connect(self._reveal_property)
         self.inspector.geometryEdited.connect(
             lambda el, rect: self.canvas.apply_geometry(el, el.rect, rect, text=f"Set geometry of {el.name}"))
@@ -865,6 +1057,29 @@ class MainWindow(QMainWindow):
         self.validation.openFile.connect(self._open_issue)
         self.validation.generatePreview.connect(self.generate_preview)
         self.validation.countsChanged.connect(lambda e, w: self.s_valid.setText(f"✖ {e}  ⚠ {w}"))
+
+    # Settings that change an element without being bound to it on the canvas: its font and glyph size.
+    _OBJECT_EXTRAS = (
+        (("list",), "LIST", "LIST"), (("grid", "current_label"), "PANEL", "GRID"),
+        (("header", "status", "title"), "HEADER", "HEADER"), (("footer", "nav"), "FOOTER", "FOOTER"),
+        (("message", "notification"), "MESSAGE", ""),
+    )
+
+    def _object_keys(self, el) -> set:
+        """Every scheme key that affects a canvas element: its own keys plus its font and glyph-size keys."""
+        if el is None:
+            return set()
+        keys = set(el.all_keys())
+        r = self.ctl.resolver
+        head = el.id.split(".")[0]
+        for prefixes, font, glyph in self._OBJECT_EXTRAS:
+            if head in prefixes:
+                if r is not None:
+                    keys |= {f.ident for f in r.schema.in_section("font") if f.key.startswith(f"FONT_{font}_")}
+                    if glyph and r.schema.get("glyph", glyph):
+                        keys.add(("glyph", glyph))
+                break
+        return keys
 
     def _reveal_property(self, ident) -> None:
         """Colour Editor → Scheme Editor: show the property (the Colour Editor stays visible if floating)."""
@@ -1159,6 +1374,7 @@ class MainWindow(QMainWindow):
     # =============================================================== signals
     def _project_changed(self) -> None:
         proj = self.ctl.project
+        self._remember_disk()
         self.setWindowTitle(f"{proj.display_name} - MustardOS Theme Studio" if proj else "MustardOS Theme Studio")
         self._syncing = True
         self._fill_preview_combos()
@@ -1491,6 +1707,13 @@ class MainWindow(QMainWindow):
 
     def _replace_for_element(self, el, paths) -> None:
         target = el.asset_ref if el.asset_ref and not el.asset_ref.startswith("<") else el.asset_target
+        tgt = el.asset_target or ""
+        if tgt.startswith("catalogue/"):
+            # a catalogue cell showing default.* gets its own file; keep the dropped format when MustardOS reads it
+            own = tgt.rsplit("/", 1)[-1].rsplit(".", 1)[0].lower()
+            if not el.asset_ref or el.asset_ref.rsplit("/", 1)[-1].rsplit(".", 1)[0].lower() != own:
+                ext = Path(paths[0]).suffix.lower().lstrip(".")
+                target = tgt.rsplit(".", 1)[0] + "." + (ext if ext in CATALOGUE_FORMATS else "png")
         if not target:
             QMessageBox.information(self, "Replace", "This element has no replaceable resource.")
             return

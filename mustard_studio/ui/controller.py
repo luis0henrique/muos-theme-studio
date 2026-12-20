@@ -95,7 +95,7 @@ class ProjectController(QObject):
         self._resolver = None
         self.alternative = None
         self.forced_resolution = None
-        self.nav = Navigator(self.nav.scenario)
+        self.nav = Navigator(self.nav.scenario, self.nav.sample_folders)
         if project:
             project.subscribe(self._on_project_event)
             info = project.info
@@ -243,6 +243,13 @@ class ProjectController(QObject):
         if r is None:
             return
         cells = [e for e in self.elements if e.kind == "cell"]
+        if nav.overlay and nav.overlay.kind == "keyboard":
+            from ..preview.screens import keyboard_move
+            nav.overlay.selected = keyboard_move(nav.overlay.selected, dx, dy)
+            return
+        item = nav.focused_item()
+        if dx and not nav.overlay and item is not None and item.kind == "section" and nav.page(dx):
+            return
         if nav.overlay or not cells and self.menu_style is None:
             nav.move(dy or dx * (1 if nav.overlay else max(1, sum(1 for e in self.elements if e.kind == "item"))))
             return

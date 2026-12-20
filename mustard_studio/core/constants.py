@@ -28,6 +28,10 @@ RESOLUTION_SUBFOLDERS = ["font", "glyph", "image", "scheme"]
 # Glyph image formats in the order MustardOS prefers them (images doc)
 GLYPH_FORMATS = ["svg", "png", "jpg", "jpeg", "webp", "qoi", "tga", "gif", "bmp", "pcx"]
 WALL_FORMATS = ["png", "svg"]
+# Catalogue artwork formats in lookup order (frontend common/base/image_ext.c image_exts[]; SVG first)
+CATALOGUE_FORMATS = ["svg", "png", "apng", "jpg", "jpeg", "webp", "qoi", "tga", "gif", "bmp", "pcx"]
+# Catalogues a theme may ship itself (catalogue.c is_supported_theme_catalogue): <catalogue>/<box|grid>/
+THEME_CATALOGUES = ["Folder", "Application", "Collection"]
 FONT_FORMATS = ["ttf", "otf", "ttc", "pcf", "bdf", "bin"]
 SOUND_FORMATS = ["wav"]
 VIDEO_FORMATS = ["mp4"]

@@ -16,7 +16,7 @@ optional, and the editor never adds empty folders.
 
 ```
 name.txt version.txt credits.txt active.txt assets.muxzip theme.json(newer)
-scheme/  font/  glyph/  image/  sound/  alternate/  catalogue/(older themes)  rgb/
+scheme/  font/  glyph/  image/  sound/  alternate/  catalogue/  rgb/
 <WxH>/{scheme,font,glyph,image}/  <WxH>/preview.png
 ```
 
@@ -89,7 +89,7 @@ value as the fallback, so the previous layer stays in effect. The editor reprodu
 | Header/footer glyph | `glyph/<folder>/<name>.svg` → `.png` (theme, then bundled theme) | common.c |
 | List glyph | any of svg, png, jpg, jpeg, webp, qoi, tga, gif, bmp, pcx in `glyph/<module>/` (theme, legacy folder, then bundled theme) | glyph.c |
 | Overlay | `image/overlay.(png/svg)` etc. via `load_image_specifics(... "overlay")`, used when `[misc] IMAGE_OVERLAY=1` and the user enables overlays | image.c |
-| Catalogue art | the user's catalogue, which a theme can supply through `assets.muxzip` (`catalogue/<Type>/grid[/<WxH>]/<name>[_focused].png`) | grid.c, assets doc |
+| Catalogue art | `catalogue/<Type>/<box or grid>/[<WxH>/]<name>[_focused].<ext>` for Type = Folder, Application or Collection (2606.0). Formats in order svg, png, apng, jpg, jpeg, webp, qoi, tga, gif, bmp, pcx; the format loop is outermost, then the resolution folder before the root. Name: the SD folder name, then the system the folder is assigned to (`core.json` `catalogue`, e.g. `Atari 2600`), then `default`. Then the user's `MUOS/info/catalogue`. **No match gives a blank cell** (no glyph fallback). SVGs are drawn by PlutoSVG: no `<text>`, `<filter>`, `<mask>`, `<pattern>` or `<style>` | catalogue.c, grid.c |
 
 All file checks use `file_exist_nocase()`, so lookups are **case-insensitive**.
 

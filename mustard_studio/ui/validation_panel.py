@@ -37,15 +37,18 @@ class ValidationPanel(QWidget):
         self.summary = QLabel("")
         bar.addWidget(self.run_btn)
         bar.addWidget(self.fix_btn)
+        self.export_btn = QPushButton(icon("file-export"), "Export…")
+        self.export_btn.setToolTip("Save the results as a text, CSV (spreadsheet) or Markdown file")
+        self.export_btn.clicked.connect(self.export)
+        self.export_btn.setEnabled(False)
+        bar.addWidget(self.export_btn)
         bar.addWidget(self.show_info)
         bar.addWidget(self.summary, 1)
         lay.addLayout(bar)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["", "Category", "Message", "File", "Line"])
-        self.tree.header().setSectionResizeMode(2, QHeaderView.Stretch)
-        self.tree.setColumnWidth(0, 30)
-        self.tree.setColumnWidth(1, 90)
-        self.tree.setColumnWidth(3, 220)
+        from .widgets import free_columns
+        free_columns(self.tree, "validation", {0: 30, 1: 90, 2: 640, 3: 240})
         self.tree.setRootIsDecorated(False)
         self.tree.itemDoubleClicked.connect(self._open)
         self.tree.currentItemChanged.connect(self._sel)
@@ -79,6 +82,27 @@ class ValidationPanel(QWidget):
             it.setData(0, Qt.UserRole, iss)
             self.tree.addTopLevelItem(it)
         self.summary.setText(self.report.summary())
+        self.export_btn.setEnabled(bool(self.report.issues))
+
+    def export(self, path: str = "") -> str:
+        """Write the results to a file (asks for one when path is empty); returns the path written."""
+        from PySide6.QtWidgets import QFileDialog
+        from pathlib import Path
+        from ..core.validation import export_report
+        name = ""
+        if self.ctl.project is not None:
+            name = getattr(getattr(self.ctl.project, "info", None), "name", "") or ""
+        if not path:
+            start = f"{name or 'theme'} validation.txt"
+            path, _f = QFileDialog.getSaveFileName(self, "Export Validation Results", start,
+                                                   "Text (*.txt);;CSV spreadsheet (*.csv);;Markdown (*.md)")
+            if not path:
+                return ""
+        suffix = Path(path).suffix.lower().lstrip(".")
+        fmt = suffix if suffix in ("csv", "md") else "txt"
+        text = export_report(self.report, fmt, name, include_info=self.show_info.isChecked())
+        Path(path).write_text(text, encoding="utf-8-sig" if fmt == "csv" else "utf-8")
+        return path
 
     def _sel(self, cur, _prev) -> None:
         iss = cur.data(0, Qt.UserRole) if cur else None

@@ -257,10 +257,10 @@ def test_scenario_features_panel_lists_groups_and_marks(qtbot, tmp_path):
     w.features.refresh()
     assert not tree.topLevelItem(1).isExpanded()
     assert QSettings().value("features/open/Layout", True, type=bool) is False
-    # scheme rows carry a status mark
+    # scheme rows: set values bold, defaults plain, problems marked ⚠ (no circle markers)
     item = w.scheme.panel._rows.get(("header", "HEADER_TEXT"), (None,))[0]
     if item is not None:
-        assert item.text(0)[0] in "●○⚠"
+        assert item.text(0)[0] not in "●○"
 
 
 def test_scenario_simple_workspace_layout_switch(qtbot, tmp_path):

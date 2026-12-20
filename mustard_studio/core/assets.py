@@ -5,9 +5,9 @@ import io
 import re
 from dataclasses import dataclass
 
-from .constants import ALL_RESOLUTION_NAMES, GLYPH_FORMATS, KNOWN_MODULES, module_title
+from .constants import ALL_RESOLUTION_NAMES, CATALOGUE_FORMATS, GLYPH_FORMATS, KNOWN_MODULES, module_title
 
-IMAGE_EXTS = {"png", "jpg", "jpeg", "bmp", "gif", "webp", "svg", "tga", "qoi", "pcx", "tif", "tiff", "ico"}
+IMAGE_EXTS = {"png", "apng", "jpg", "jpeg", "bmp", "gif", "webp", "svg", "tga", "qoi", "pcx", "tif", "tiff", "ico"}
 
 MUSIC_FORMATS = ["ogg", "mp3", "flac", "opus", "wav"]
 
@@ -17,7 +17,7 @@ ROLE_FORMATS = {
     "static": ["png"],
     "grid": ["png", "svg"],
     "glyph": GLYPH_FORMATS,
-    "catalogue": ["png"],
+    "catalogue": CATALOGUE_FORMATS,
     "bootlogo": ["bmp"],
     "preview": ["png"],
     "overlay": ["png", "svg"],
@@ -199,7 +199,7 @@ def suggest_path(role: str, module: str = "", element: str = "", resolution: str
         return f"{pre}image/overlay.{ext}" if module == "default" else f"{pre}image/overlay/{module}.{ext}"
     if role == "catalogue":
         res = f"{resolution}/" if resolution else ""
-        return f"catalogue/{catalogue}/grid/{res}{element or 'default'}{suffix}.png"
+        return f"catalogue/{catalogue}/grid/{res}{element or 'default'}{suffix}.{ext}"
     if role == "screen":
         return f"{pre}image/{element or 'reboot'}.png"
     if role == "music":

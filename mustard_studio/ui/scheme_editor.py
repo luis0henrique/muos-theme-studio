@@ -28,7 +28,8 @@ class SchemeEditor(QWidget):
         row0.setSpacing(6)
         row0.addWidget(QLabel("Write to"))
         self.target = QComboBox()
-        self.target.setToolTip("Which scheme file receives edits made here and on the canvas")
+        self.target.setToolTip("Which scheme file receives edits made here and on the canvas. The same setting as "
+                               "Write to in the preview toolbar; here you can also pick one file.")
         self.target.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.target.setMinimumContentsLength(10)
         self.target.activated.connect(self._target_changed)
@@ -64,7 +65,10 @@ class SchemeEditor(QWidget):
         self.sections = _SectionList()
         self.sections.currentItemChanged.connect(self._section_changed)
         self.panel = PropertyPanel(ctl, grouped=False)
+        self.panel.compact = True
         self.panel.setMinimumWidth(120)
+        self._colour_keys: set = set()
+        self._object_keys: set = set()
         self.panel.openFile.connect(self.openFile)
         self.split.addWidget(self.sections)
         self.split.addWidget(self.panel)
@@ -184,22 +188,58 @@ class SchemeEditor(QWidget):
             self._refresh_targets()
 
 
-    # --------------------------------------------------- colour editor links
+    # --------------------------------------------------- colour editor and canvas links
     def highlight(self, idents: set) -> None:
-        """Mark keys (e.g. those using a colour selected in the Colour Editor) and their categories."""
-        self.panel.set_highlight(set(idents))
-        tint = tc.colour("highlight_row")
+        """Mark keys using the colour selected in the Colour Editor (◆, blue)."""
+        self._colour_keys = set(idents)
+        self.panel.set_highlight(self._colour_keys)
+        self._mark_sections()
+
+    def show_object(self, idents: set) -> None:
+        """Mark keys that affect the element selected on the canvas (▸, green). When the category shown has
+        none of them, switch to the category that has the most."""
+        self._object_keys = set(idents)
+        self.panel.set_object_keys(self._object_keys)
+        self._mark_sections()
+        if not idents or self.search.text().strip():
+            return
+        cur = self.sections.currentItem()
+        sec = cur.data(Qt.UserRole) if cur else None
+        if any(s == sec for s, _k in idents):
+            return
+        counts: dict[str, int] = {}
+        for s_, _k in idents:
+            counts[s_] = counts.get(s_, 0) + 1
+        best = max(counts, key=counts.get)
+        for i in range(self.sections.count()):
+            if self.sections.item(i).data(Qt.UserRole) == best:
+                self.sections.setCurrentRow(i)
+                break
+
+    def _mark_sections(self) -> None:
+        colour_tint, object_tint = tc.colour("highlight_row"), tc.colour("object_row")
         for i in range(self.sections.count()):
             it = self.sections.item(i)
             sec = it.data(Qt.UserRole)
-            n = sum(1 for s, _k in idents if s == sec)
+            nc = sum(1 for s, _k in self._colour_keys if s == sec)
+            no = sum(1 for s, _k in self._object_keys if s == sec)
             label = GROUP_LABELS.get(sec, sec)
-            it.setText(f"{label}  ◆{n}" if n else label)
-            it.setBackground(tint if n else QBrush())
+            marks = (f"  ◆{nc}" if nc else "") + (f"  ▸{no}" if no else "")
+            it.setText(label + marks)
+            it.setBackground(colour_tint if nc else object_tint if no else QBrush())
             f = it.font()
-            f.setBold(bool(n))
+            f.setBold(bool(nc or no))
             it.setFont(f)
-            it.setToolTip(f"[{sec}]" + (f" · {n} highlighted propert{'y' if n == 1 else 'ies'}" if n else ""))
+            tip = f"[{sec}]"
+            if nc:
+                tip += f" · ◆ {nc} use{'s' if nc != 1 else ''} the colour selected in the Colour Editor"
+            if no:
+                tip += f" · ▸ {no} affect{'s' if no == 1 else ''} the element selected on the canvas"
+            it.setToolTip(tip)
+
+    def set_compact(self, on: bool) -> None:
+        self.panel.compact = on
+        self.panel.rebuild()
 
     def reveal(self, ident: tuple) -> None:
         """Show one property: switch to its category, select and scroll to it."""

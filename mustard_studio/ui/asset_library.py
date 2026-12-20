@@ -157,6 +157,11 @@ class AssetLibrary(QWidget):
             if q and q not in rel.lower():
                 continue
             out.append(rel)
+        if cat == "catalogue":
+            # catalogue pictures by name (as shown), not by folder: box/, grid/ and resolution copies of one system
+            # sit together, in the order MustardOS lists folders
+            from ..preview.screens import natural_key
+            out.sort(key=lambda r: (natural_key(r.rsplit("/", 1)[-1].rsplit(".", 1)[0]), r.lower()))
         return out
 
     def rebuild(self) -> None:

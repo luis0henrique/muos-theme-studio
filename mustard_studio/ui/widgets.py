@@ -303,3 +303,76 @@ class ValueEditor(QWidget):
             else:
                 self.line.setText(raw)
         self._block_set(do)
+
+
+def free_columns(view, key: str, widths: dict[int, int] | None = None, stretch_last: bool = True) -> None:
+    """Make every column of a tree or table view resizable by dragging, and remember the widths.
+
+    All columns become Interactive (drag a divider; double-click it to fit the contents), the last one fills
+    any spare width, and the view scrolls sideways when the columns are wider than it.  The widths are saved
+    in the user's settings under ``columns/<key>``.  Right-click the header for Fit Columns to Contents and
+    Reset Column Widths.
+    """
+    from PySide6.QtCore import QByteArray, QTimer
+    from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QMenu
+    from .style import Preferences
+
+    header = view.header() if hasattr(view, "header") else view.horizontalHeader()
+    defaults = dict(widths or {})
+    header.setStretchLastSection(stretch_last)
+    header.setMinimumSectionSize(24)
+    for c in range(header.count()):
+        header.setSectionResizeMode(c, QHeaderView.Interactive)
+    view.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
+
+    def apply_defaults() -> None:
+        for c, w in defaults.items():
+            if c < header.count():
+                header.resizeSection(c, w)
+
+    apply_defaults()
+    pref_key = f"columns/{key}"
+    try:
+        saved = Preferences().s.value(pref_key)
+        if saved:
+            header.restoreState(QByteArray.fromBase64(str(saved).encode("ascii")))
+            for c in range(header.count()):
+                header.setSectionResizeMode(c, QHeaderView.Interactive)
+            header.setStretchLastSection(stretch_last)
+    except Exception:  # noqa: BLE001 - an outdated or damaged state keeps the defaults
+        apply_defaults()
+
+    timer = QTimer(view)
+    timer.setSingleShot(True)
+    timer.setInterval(400)
+
+    def save() -> None:
+        try:
+            Preferences().s.setValue(pref_key, bytes(header.saveState().toBase64()).decode("ascii"))
+        except Exception:  # noqa: BLE001
+            pass
+    timer.timeout.connect(save)
+    header.sectionResized.connect(lambda *_a: timer.start() if header.underMouse() else None)
+
+    def fit() -> None:
+        for c in range(header.count() - (1 if stretch_last else 0)):
+            view.resizeColumnToContents(c)
+        timer.start()
+
+    def reset() -> None:
+        apply_defaults()
+        try:
+            Preferences().s.remove(pref_key)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def menu(pos) -> None:
+        m = QMenu(header)
+        m.addAction("Fit Columns to Contents", fit)
+        m.addAction("Reset Column Widths", reset)
+        m.exec(header.mapToGlobal(pos))
+    header.setContextMenuPolicy(Qt.CustomContextMenu)
+    header.customContextMenuRequested.connect(menu)
+    header.setToolTip("Drag a divider to resize a column; double-click it to fit the contents. "
+                      "Right-click for more options.")
+    view._free_columns = (fit, reset)      # keep the callbacks alive and reachable from tests

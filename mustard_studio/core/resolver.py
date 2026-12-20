@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .constants import RESOLUTIONS, GLYPH_FORMATS, res_name
+from .constants import CATALOGUE_FORMATS, RESOLUTIONS, GLYPH_FORMATS, res_name
 from .ini_document import IniDocument
 from .project import ThemeProject
 from .scheme_schema import SchemeField, load_schema, parse_device_value
@@ -74,6 +74,7 @@ class Effective:
     layer: Layer | None            # None = built-in default
     problems: list[str] = field(default_factory=list)
     shadowed: list[tuple[Layer, str]] = field(default_factory=list)
+    default_value: object = None   # the built-in default (used when the target version ignores the key)
 
     @property
     def is_default(self) -> bool:
@@ -351,7 +352,7 @@ class ThemeResolver:
         for f in self.schema.fields:
             default = f.default_for(self.width, self.height, header_h, footer_h)
             dval, _ = parse_device_value(f, default) if default is not None else (None, None)
-            eff = Effective(f, dval, default or "", None)
+            eff = Effective(f, dval, default or "", None, default_value=dval)
             for layer in layers:
                 raw = layer.values.get(f.ident)
                 if raw is None:
@@ -369,8 +370,32 @@ class ThemeResolver:
         self._eff_cache[module] = result
         return result
 
+    def target_version(self) -> str:
+        """The MustardOS version the theme is made for (first line of version.txt, '' when unknown)."""
+        cached = getattr(self, "_target_version", None)
+        if cached is not None:
+            return cached
+        from .versions import theme_version
+        try:
+            self._target_version = theme_version(self.project)
+        except Exception:  # noqa: BLE001 - an unreadable version.txt counts as unknown
+            self._target_version = ""
+        return self._target_version
+
+    def ignored_by_target(self, section: str, key: str) -> bool:
+        """True when the theme's MustardOS version does not read [section] KEY (a 2612-only key)."""
+        from .versions import key_ignored
+        return key_ignored(self.target_version(), section, key)
+
     def value(self, module: str, section: str, key: str, fallback=None):
         eff = self.effective(module).get((section, key))
+        return fallback if eff is None or eff.value is None else eff.value
+
+    def device_value(self, module: str, section: str, key: str, fallback=None):
+        """value() as the theme's MustardOS version reads it: a key that version ignores keeps its default."""
+        eff = self.effective(module).get((section, key))
+        if eff is not None and eff.layer is not None and self.ignored_by_target(section, key):
+            return fallback if eff.default_value is None else eff.default_value
         return fallback if eff is None or eff.value is None else eff.value
 
     def unknown_keys(self, module: str) -> list[tuple[Layer, str, str]]:
@@ -576,21 +601,32 @@ class ThemeResolver:
             self._muxzip_lower = {k.lower(): k for k in self._muxzip_cache}
         return self._muxzip_cache
 
-    def catalogue_image(self, catalogue: str, name: str, kind: str = "grid",
+    def catalogue_image(self, catalogue: str, name: str | tuple[str, ...] | list[str], kind: str = "grid",
                         fallback: str = "default") -> str | None:
         """Catalogue artwork bundled with the theme (catalogue/ folder or inside assets.muxzip).
 
-        Resolution subfolders are checked before the main kind folder (assets doc)."""
+        Port of load_image_catalogue_exts() (frontend common/content/catalogue.c): the extension loop is the
+        outer loop (SVG first), then each name in order (the SD folder name, then the assigned system name),
+        resolution folder before the kind folder; ``fallback`` (``default``) only after every name failed.
+        ``name`` may be one name or several.  Matching ignores letter case, like the device."""
         self._assets_muxzip()
-        for el in (name, fallback):
-            for pat in (f"catalogue/{catalogue}/{kind}/{self.choice.dim}/{el}.png",
-                        f"catalogue/{catalogue}/{kind}/{el}.png"):
-                hit = self.view.find(pat)
-                if hit:
-                    return hit
-                real = self._muxzip_lower.get(pat.lower())
-                if real:
-                    return f"<muxzip>/{real}"
+        names = [n for n in ([name] if isinstance(name, str) else list(name)) if n]
+
+        def find(path: str) -> str | None:
+            hit = self.view.find(path)
+            if hit:
+                return hit
+            real = self._muxzip_lower.get(path.lower())
+            return f"<muxzip>/{real}" if real else None
+
+        folders = (f"catalogue/{catalogue}/{kind}/{self.choice.dim}", f"catalogue/{catalogue}/{kind}")
+        for group in (names, [fallback] if fallback else []):
+            for ext in CATALOGUE_FORMATS:
+                for folder in folders:
+                    for el in group:
+                        hit = find(f"{folder}/{el}.{ext}")
+                        if hit:
+                            return hit
         return None
 
     def font(self, module: str, section: str | None, grid: bool = False) -> str | None:

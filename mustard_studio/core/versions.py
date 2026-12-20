@@ -71,3 +71,57 @@ def newer_features(project) -> list[tuple[str, str]]:
             seen.add(name)
             unique.append((name, f))
     return unique
+
+
+# ---------------------------------------------------------------- scheme keys per release
+# scheme_keys_release.json lists the [section] KEY pairs the current public release reads (its theme.c table,
+# refreshed by tools/sync_frontend.py --release-ref).  The editor's key table follows the newest frontend, so
+# keys missing from this list are read only by MustardOS 2612 and are ignored by a theme made for 2606.
+_RELEASE_FILE = __import__("pathlib").Path(__file__).with_name("data") / "scheme_keys_release.json"
+_release_cache: tuple[str, frozenset] | None = None
+
+
+def release_keys() -> tuple[str, frozenset]:
+    """(release family, {(section, KEY)}) of the public release; ("", empty) when the file is missing."""
+    global _release_cache
+    if _release_cache is None:
+        try:
+            data = json.loads(_RELEASE_FILE.read_text(encoding="utf-8"))
+            keys = frozenset(tuple(k.split("/", 1)) for k in data.get("keys", []) if "/" in k)
+            _release_cache = (str(data.get("version", "")), keys)
+        except (OSError, ValueError):
+            _release_cache = ("", frozenset())
+    return _release_cache
+
+
+def targets_release(version: str) -> bool:
+    """True when a theme's version.txt names the public release or an older one (not 2612)."""
+    fam = family(version)
+    rel, keys = release_keys()
+    return bool(keys) and fam.isdigit() and rel.isdigit() and int(fam) <= int(rel)
+
+
+_newer_cache: frozenset | None = None
+
+
+def newer_keys() -> frozenset:
+    """{(section, KEY)} read through the newest frontend's theme table (scheme_fields.json)."""
+    global _newer_cache
+    if _newer_cache is None:
+        try:
+            import json
+            data = json.loads((_RELEASE_FILE.with_name("scheme_fields.json")).read_text(encoding="utf-8"))
+            _newer_cache = frozenset((d["section"], d["key"]) for d in data)
+        except (OSError, ValueError, KeyError, TypeError):
+            _newer_cache = frozenset()
+    return _newer_cache
+
+
+def key_ignored(version: str, section: str, key: str) -> bool:
+    """True when MustardOS ``version`` does not read [section] KEY because it is a 2612 key.
+
+    Keys outside both tables (read by special code such as [misc] CONTENT_WIDTH, or legacy keys such as
+    [meta] META_CUT) are never reported here: they are not new keys."""
+    if not targets_release(version):
+        return False
+    return (section, key) in newer_keys() and (section, key) not in release_keys()[1]

@@ -94,11 +94,15 @@ class ColourEditorPanel(QWidget):
         self.colours.setRootIsDecorated(False)
         self.colours.setUniformRowHeights(True)
         self.colours.setIconSize(QSize(16, 16))
-        h = self.colours.header()
-        h.setStretchLastSection(True)
-        h.setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        h.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        from .widgets import free_columns
+        fm = self.fontMetrics()
+        free_columns(self.colours, "colour_editor.colours",
+                     {0: fm.horizontalAdvance("#FFFFFF") + 56, 1: fm.horizontalAdvance("Uses") + 30})
         self.colours.currentItemChanged.connect(self._colour_selected)
+        self.colours.setToolTip("Select a colour to mark its properties in the Scheme Editor (◆). Click it again, "
+                                "click an empty area or press Esc to clear the selection.")
+        self.colours.viewport().installEventFilter(self)
+        self.colours.installEventFilter(self)
         self.colours.itemDoubleClicked.connect(lambda *_a: self.edit_selected())
         split.addWidget(self.colours)
 
@@ -114,7 +118,12 @@ class ColourEditorPanel(QWidget):
         self.edit_btn.setToolTip("Pick a new colour for the checked properties (double-click a colour does the "
                                  "same)")
         self.edit_btn.clicked.connect(self.edit_selected)
+        self.clear_btn = compact(QPushButton(icon("x"), "Clear"))
+        self.clear_btn.setToolTip("Clear the colour selection (also: click the selected colour again, click an empty "
+                                  "area, or press Esc)")
+        self.clear_btn.clicked.connect(self.clear_selection)
         bar.addWidget(self.summary, 1)
+        bar.addWidget(self.clear_btn)
         bar.addWidget(self.edit_btn)
         ll.addLayout(bar)
         self.uses = QTreeWidget()
@@ -122,10 +131,9 @@ class ColourEditorPanel(QWidget):
         self.uses.setRootIsDecorated(False)
         self.uses.setUniformRowHeights(True)
         self.uses.setSelectionMode(QAbstractItemView.SingleSelection)
-        uh = self.uses.header()
-        uh.setStretchLastSection(True)
-        uh.setSectionResizeMode(0, QHeaderView.Interactive)
-        self.uses.setColumnWidth(0, self.fontMetrics().horizontalAdvance("List Default Glyph Recolour") + 40)
+        free_columns(self.uses, "colour_editor.uses",
+                     {0: fm.horizontalAdvance("List Default Glyph Recolour") + 40,
+                      1: fm.horizontalAdvance("720x720/scheme/default.ini") + 20})
         self.uses.itemClicked.connect(self._use_clicked)
         self.uses.itemChanged.connect(lambda *_a: self._update_summary())
         ll.addWidget(self.uses, 1)
@@ -237,8 +245,27 @@ class ColourEditorPanel(QWidget):
             self.uses.addTopLevelItem(it)
         self.uses.blockSignals(False)
         self.edit_btn.setEnabled(bool(uses))
+        self.clear_btn.setEnabled(hexv is not None)
         self._update_summary()
         self.highlightChanged.emit({u.ident for u in uses})
+
+    def clear_selection(self) -> None:
+        self.colours.setCurrentItem(None)
+        self.colours.clearSelection()
+        self._colour_selected(None, None)
+
+    def eventFilter(self, obj, ev) -> bool:  # noqa: N802
+        from PySide6.QtCore import QEvent
+        if obj is self.colours.viewport() and ev.type() == QEvent.MouseButtonPress \
+                and ev.button() == Qt.LeftButton:
+            it = self.colours.itemAt(ev.position().toPoint())
+            if it is None or (it is self.colours.currentItem() and it.isSelected()):
+                self.clear_selection()          # empty area, or the selected colour clicked again
+                return True
+        if obj is self.colours and ev.type() == QEvent.KeyPress and ev.key() == Qt.Key_Escape:
+            self.clear_selection()
+            return True
+        return super().eventFilter(obj, ev)
 
     def checked_uses(self) -> list[ColourUse]:
         out = []
@@ -320,7 +347,8 @@ class BulkReplaceDialog(QDialog):
         self.table = QTreeWidget()
         self.table.setHeaderLabels(["Property", "Original key", "File that changes", "Note"])
         self.table.setRootIsDecorated(False)
-        self.table.header().setStretchLastSection(True)
+        from .widgets import free_columns
+        free_columns(self.table, "colour_editor.confirm", {0: 220, 1: 220, 2: 220})
         lay.addWidget(self.table, 1)
         self.info = QLabel()
         self.info.setWordWrap(True)

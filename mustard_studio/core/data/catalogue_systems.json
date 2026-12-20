@@ -1,0 +1,866 @@
+{
+ "source": "MustardOS/internal 2606.0_Andromeda share/info/manifest/core.json",
+ "systems": [
+  "2048",
+  "Amstrad",
+  "Apple Macintosh",
+  "Arcade",
+  "Arduboy",
+  "Atari 2600",
+  "Atari 5200",
+  "Atari 7800",
+  "Atari 800",
+  "Atari Jaguar",
+  "Atari Lynx",
+  "Atari ST-STE-TT-Falcon",
+  "Bandai WonderSwan Color",
+  "BennuGD",
+  "Book Reader",
+  "Cannonball",
+  "Cave Story",
+  "ChaiLove",
+  "CHIP-8",
+  "ColecoVision",
+  "Commodore Amiga",
+  "Commodore C128",
+  "Commodore C64",
+  "Commodore CBM-II",
+  "Commodore PET",
+  "Commodore Plus-4",
+  "Commodore VIC-20",
+  "Crisp Game Lib Portable",
+  "Discrete Integrated Circuit Emulator",
+  "Doom",
+  "Dragon and Tandy",
+  "Elektronika BK",
+  "Enterprise 128",
+  "Epoch Super Cassette Vision",
+  "External - Ports",
+  "Fairchild Channel F",
+  "Galaksija Retro Computer",
+  "Game Music",
+  "Game Tank",
+  "GCE Vectrex",
+  "Handheld Electronic - Game and Watch",
+  "Java J2ME",
+  "Karaoke",
+  "LowRes NX",
+  "Lua Engine",
+  "Magnavox Odyssey - VideoPac",
+  "Mattel Intellivision",
+  "Media Player",
+  "Mega Duck - Cougar Boy",
+  "Microsoft MSX",
+  "MicroW8",
+  "NEC PC Engine",
+  "NEC PC Engine CD",
+  "NEC PC Engine SuperGrafx",
+  "NEC PC-8000 - PC-8800 Series",
+  "NEC PC-FX",
+  "NEC PC98",
+  "Nintendo 3DS",
+  "Nintendo DS",
+  "Nintendo Famicom Disk System",
+  "Nintendo Game Boy",
+  "Nintendo Game Boy Advance",
+  "Nintendo Game Boy Color",
+  "Nintendo N64",
+  "Nintendo NES - Famicom",
+  "Nintendo Pokemon Mini",
+  "Nintendo SNES - SFC",
+  "Nintendo Virtual Boy",
+  "Onscripter",
+  "OpenBOR",
+  "OpenLara",
+  "Palm OS",
+  "PC DOS",
+  "Philips CDi",
+  "PICO-8",
+  "PuzzleScript",
+  "Pyxel",
+  "Quake",
+  "Quake II",
+  "RPG Maker 2000 - 2003",
+  "ScummVM",
+  "Sega 32X",
+  "Sega Atomiswave Naomi",
+  "Sega Dreamcast",
+  "Sega Game Gear",
+  "Sega Master System",
+  "Sega Mega CD - Sega CD",
+  "Sega Mega Drive - Genesis",
+  "Sega Pico",
+  "Sega Saturn",
+  "Sega SG-1000",
+  "Sharp X1",
+  "Sharp X68000",
+  "Sinclair ZX 81",
+  "Sinclair ZX Spectrum",
+  "SNK Neo Geo",
+  "SNK Neo Geo CD",
+  "SNK Neo Geo Pocket - Color",
+  "Sony PlayStation",
+  "Sony PlayStation Portable",
+  "Super Mario War",
+  "SVI - ColecoVision - SG1000",
+  "Texas Instruments TI-83",
+  "The 3DO Company - 3DO",
+  "Thomson MO-TO",
+  "TIC-80",
+  "Uzebox",
+  "VeMUlator",
+  "Vircon32",
+  "WASM-4",
+  "Watara Supervision",
+  "Wolfenstein 3D",
+  "Zelda Classic"
+ ],
+ "friendly": {
+  "2048": [
+   "2048"
+  ],
+  "Amstrad": [
+   "amstrad",
+   "amstradcpc",
+   "cpc"
+  ],
+  "Apple Macintosh": [
+   "applemacintosh",
+   "macintosh",
+   "minivmac"
+  ],
+  "Arcade": [
+   "arcadehbmame",
+   "arcade",
+   "arcadevertical",
+   "cps",
+   "harcade",
+   "hbmame",
+   "horizontal",
+   "horizontalarcade",
+   "pgm",
+   "varcade",
+   "vertarcade",
+   "vertical",
+   "verticalarcade",
+   "cps1",
+   "cps2",
+   "cps3",
+   "fba",
+   "fbneo",
+   "mame"
+  ],
+  "Arduboy": [
+   "arduboy"
+  ],
+  "Atari 2600": [
+   "twentysixhundred",
+   "atari",
+   "atari2600",
+   "a2600",
+   "2600"
+  ],
+  "Atari 5200": [
+   "fiftytwohundred",
+   "atari5200",
+   "a5200",
+   "5200"
+  ],
+  "Atari 7800": [
+   "seventyeighthundred",
+   "atari7800",
+   "a7800",
+   "7800"
+  ],
+  "Atari 800": [
+   "eighthundred",
+   "atari800",
+   "a800",
+   "800"
+  ],
+  "Atari Jaguar": [
+   "atarijaguar",
+   "jaguar"
+  ],
+  "Atari Lynx": [
+   "atarilynx",
+   "lynx"
+  ],
+  "Atari ST-STE-TT-Falcon": [
+   "atarist",
+   "atariste",
+   "ast",
+   "aste",
+   "atarifalcon",
+   "falcon",
+   "tt",
+   "ataritt",
+   "st",
+   "ste"
+  ],
+  "Bandai WonderSwan Color": [
+   "wsc",
+   "ws",
+   "wonderswancolor",
+   "wonderswan",
+   "bwsc",
+   "bws",
+   "bandaiwonderswancolor",
+   "bandaiwonderswan"
+  ],
+  "BennuGD": [
+   "bennugd"
+  ],
+  "Book Reader": [
+   "books",
+   "book"
+  ],
+  "Cannonball": [
+   "cannonball",
+   "outrun"
+  ],
+  "Cave Story": [
+   "cavestory"
+  ],
+  "ChaiLove": [
+   "chailove"
+  ],
+  "CHIP-8": [
+   "superchip",
+   "megachip8",
+   "chipeight",
+   "chip8"
+  ],
+  "ColecoVision": [
+   "colecovision",
+   "coleco"
+  ],
+  "Commodore Amiga": [
+   "commodoreamiga",
+   "amiga500",
+   "amiga"
+  ],
+  "Commodore C128": [
+   "commodorec128",
+   "commodore128",
+   "c128"
+  ],
+  "Commodore C64": [
+   "commodorec64",
+   "commodore64",
+   "commodore",
+   "c64"
+  ],
+  "Commodore CBM-II": [
+   "commodorecbmii",
+   "cbmii"
+  ],
+  "Commodore PET": [
+   "pet",
+   "commodorepet"
+  ],
+  "Commodore Plus-4": [
+   "commodoreplus4",
+   "plus4"
+  ],
+  "Commodore VIC-20": [
+   "vic20",
+   "commodorevic20"
+  ],
+  "Crisp Game Lib Portable": [
+   "cglpsdl2",
+   "crisp"
+  ],
+  "Discrete Integrated Circuit Emulator": [
+   "dice"
+  ],
+  "Doom": [
+   "prboom",
+   "doom"
+  ],
+  "Dragon and Tandy": [
+   "coco",
+   "dragon",
+   "dragon32",
+   "dragon64"
+  ],
+  "Elektronika BK": [
+   "elektronikabk",
+   "elektronika",
+   "bk"
+  ],
+  "Enterprise 128": [
+   "enterprise128",
+   "enterprise",
+   "ep128"
+  ],
+  "Epoch Super Cassette Vision": [
+   "epochsupercassettevision",
+   "supercassettevision",
+   "scv"
+  ],
+  "External - Ports": [
+   "scripts",
+   "script",
+   "ports",
+   "port",
+   "externalports",
+   "externalport",
+   "external",
+   "apps",
+   "app"
+  ],
+  "Fairchild Channel F": [
+   "fairchildchannelf",
+   "fairchild",
+   "channelf"
+  ],
+  "Galaksija Retro Computer": [
+   "galaksija",
+   "galretro",
+   "retcom"
+  ],
+  "Game Music": [
+   "gamemusic",
+   "gme",
+   "chiptune"
+  ],
+  "Game Tank": [
+   "libgametank",
+   "gametank"
+  ],
+  "GCE Vectrex": [
+   "vectrex",
+   "gcevectrex",
+   "gce"
+  ],
+  "Handheld Electronic - Game and Watch": [
+   "nintendogw",
+   "nintendogameandwatch",
+   "ngw",
+   "handheldelectronic",
+   "gamenwatch",
+   "gameandwatch",
+   "gw"
+  ],
+  "Java J2ME": [
+   "java",
+   "mobile",
+   "j2me"
+  ],
+  "Karaoke": [
+   "cdg",
+   "pocketcdg"
+  ],
+  "LowRes NX": [
+   "lowresnx"
+  ],
+  "Lua Engine": [
+   "luaengine",
+   "lua"
+  ],
+  "Magnavox Odyssey - VideoPac": [
+   "magnavox",
+   "magnavoxodyssey",
+   "magnavoxodyssey2",
+   "magnavoxvideopac",
+   "videopac",
+   "odyssey",
+   "odyssey2"
+  ],
+  "Mattel Intellivision": [
+   "mattelintellivision",
+   "intellivision",
+   "intv"
+  ],
+  "Media Player": [
+   "video",
+   "videos",
+   "music",
+   "sound",
+   "media",
+   "audio",
+   "movies",
+   "movie",
+   "iptv"
+  ],
+  "Mega Duck - Cougar Boy": [
+   "megaduck",
+   "cougarboy"
+  ],
+  "Microsoft MSX": [
+   "msx1",
+   "msx",
+   "microsoftmsx",
+   "msx2"
+  ],
+  "MicroW8": [
+   "microw8",
+   "uw8"
+  ],
+  "NEC PC Engine": [
+   "turbographix",
+   "turbografx16",
+   "turbografx",
+   "tgrafx16",
+   "tgrafx",
+   "tgfx",
+   "tg16",
+   "tg",
+   "pcengine",
+   "pce",
+   "necturbografx16",
+   "necturbografx",
+   "nectg16",
+   "necpcengine",
+   "necpce"
+  ],
+  "NEC PC Engine CD": [
+   "turbografxcd",
+   "tgcd",
+   "pcenginecd",
+   "pcecd",
+   "necturbografxcd",
+   "nectgcd",
+   "necpcenginecd",
+   "necpcecd"
+  ],
+  "NEC PC Engine SuperGrafx": [
+   "supergrafx",
+   "sgfx",
+   "necsupergrafx",
+   "necsgfx"
+  ],
+  "NEC PC-8000 - PC-8800 Series": [
+   "pc8000",
+   "necpc8000"
+  ],
+  "NEC PC-FX": [
+   "pcfx",
+   "necpcfx"
+  ],
+  "NEC PC98": [
+   "pc98",
+   "necpc98"
+  ],
+  "Nintendo 3DS": [
+   "nintendo3ds",
+   "n3ds",
+   "3ds"
+  ],
+  "Nintendo DS": [
+   "nintendonintendodsi",
+   "nintendodsi",
+   "nintendods",
+   "ninds",
+   "nds",
+   "dsi",
+   "ds"
+  ],
+  "Nintendo Famicom Disk System": [
+   "nintendofamicomdisksystem",
+   "fds",
+   "fcds",
+   "famicomdisksystem",
+   "famicomds"
+  ],
+  "Nintendo Game Boy": [
+   "originalgameboy",
+   "nintendogb",
+   "nintendogameboy",
+   "ngb",
+   "gbhacks",
+   "gbdmg",
+   "gb",
+   "gameboy",
+   "dmg"
+  ],
+  "Nintendo Game Boy Advance": [
+   "nintendogba",
+   "nintendogameboyadvance",
+   "ningba",
+   "ngba",
+   "mgba",
+   "gbsp",
+   "gbahacks",
+   "gbadvance",
+   "gba",
+   "gameboyadvance"
+  ],
+  "Nintendo Game Boy Color": [
+   "nintendogbc",
+   "nintendogameboycolor",
+   "ningbc",
+   "ngbc",
+   "gbcolor",
+   "gbchacks",
+   "gbc",
+   "bgb",
+   "gameboycolor"
+  ],
+  "Nintendo N64": [
+   "nintendonintendo64dd",
+   "nintendonintendo64",
+   "nintendon64",
+   "nintendo64",
+   "n64hacks",
+   "n64dd",
+   "n64",
+   "64dd",
+   "64"
+  ],
+  "Nintendo NES - Famicom": [
+   "nintendonintendoentertainmentsystem",
+   "nintendones",
+   "nintendofamicom",
+   "nintendoentertainmentsystem",
+   "ninnes",
+   "neshacks",
+   "nesfc",
+   "nesds",
+   "nescd",
+   "nes",
+   "fcnes",
+   "fc",
+   "famicom"
+  ],
+  "Nintendo Pokemon Mini": [
+   "pokemonmini",
+   "pokemini",
+   "poke",
+   "nintendopokemonmini",
+   "nintendopokemini"
+  ],
+  "Nintendo SNES - SFC": [
+   "zsnes",
+   "superpretendo",
+   "supernintendoentertainmentsystem",
+   "supernintendo",
+   "supernes",
+   "superfamicom",
+   "snesmsu1",
+   "snesmsu",
+   "sneshacks",
+   "snes9x",
+   "snes",
+   "sfc",
+   "satellaview",
+   "satella",
+   "nsv",
+   "nsnes",
+   "nintendosupernintendoentertainmentsystem",
+   "nintendosupernintendo",
+   "nintendosnesmsu1",
+   "nintendosnesmsu",
+   "nintendosnes",
+   "nintendosfc",
+   "ninsnes",
+   "sufami"
+  ],
+  "Nintendo Virtual Boy": [
+   "virtualboy",
+   "virtuaboy",
+   "virtboy",
+   "vb",
+   "nvb",
+   "nintendovitrualboy",
+   "nintendovb"
+  ],
+  "Onscripter": [
+   "story",
+   "visualstory"
+  ],
+  "OpenBOR": [
+   "openbeatsofrage",
+   "openbor"
+  ],
+  "OpenLara": [
+   "openlara",
+   "tombraider"
+  ],
+  "Palm OS": [
+   "palmos",
+   "palm"
+  ],
+  "PC DOS": [
+   "pc",
+   "msdos",
+   "microsoftdos",
+   "dosbox",
+   "dos"
+  ],
+  "Philips CDi": [
+   "philipscdi",
+   "cdi"
+  ],
+  "PICO-8": [
+   "pico8",
+   "pico"
+  ],
+  "PuzzleScript": [
+   "puzzlescript"
+  ],
+  "Pyxel": [
+   "pyxel"
+  ],
+  "Quake": [
+   "quake",
+   "idquake"
+  ],
+  "Quake II": [
+   "quake2",
+   "idquake2"
+  ],
+  "RPG Maker 2000 - 2003": [
+   "rpgmaker",
+   "easyrpg"
+  ],
+  "ScummVM": [
+   "lucasart",
+   "lucasarts",
+   "scummvm",
+   "scumm"
+  ],
+  "Sega 32X": [
+   "thirtytwox",
+   "sega32x",
+   "sega32",
+   "s32x",
+   "md32x",
+   "gen32x",
+   "32x"
+  ],
+  "Sega Atomiswave Naomi": [
+   "seganaomi",
+   "segaatomiswave",
+   "naomi",
+   "aw",
+   "atomiswave",
+   "arcseganaomi",
+   "arcsegaatomiswave",
+   "arcnaomi",
+   "arcatomiswave",
+   "arcadeseganaomi",
+   "arcadesegaatomiswave",
+   "arcadenaomi",
+   "arcadeatomiswave"
+  ],
+  "Sega Dreamcast": [
+   "segadreamcast",
+   "segadc",
+   "sdc",
+   "redream",
+   "flycast",
+   "dreamcast",
+   "dc"
+  ],
+  "Sega Game Gear": [
+   "sgg",
+   "seggg",
+   "segagg",
+   "segagamegear",
+   "gg",
+   "gamegearhacks",
+   "gamegear"
+  ],
+  "Sega Master System": [
+   "smsgg",
+   "sms",
+   "segms",
+   "segasms",
+   "segams",
+   "segamastersystem",
+   "ms",
+   "mastersystemhacks",
+   "mastersystem",
+   "ggsms"
+  ],
+  "Sega Mega CD - Sega CD": [
+   "segasegacd",
+   "segascd",
+   "segamegacd",
+   "segamcd",
+   "segacd",
+   "scd",
+   "megadrivecd",
+   "megacd",
+   "mdsegacd",
+   "mdcd",
+   "gensegacd",
+   "genesiscd",
+   "gencd"
+  ],
+  "Sega Mega Drive - Genesis": [
+   "segamegadrive",
+   "segamdmsu",
+   "segagenesismsu",
+   "segagenesis",
+   "megadrivehacks",
+   "megadrive",
+   "mdmsu1",
+   "mdmsu",
+   "mdgen",
+   "md",
+   "kega",
+   "gens",
+   "genmd",
+   "genesishacks",
+   "genesis",
+   "gen",
+   "nomad"
+  ],
+  "Sega Pico": [
+   "segapico"
+  ],
+  "Sega Saturn": [
+   "ss",
+   "segasaturn",
+   "segasat",
+   "saturn",
+   "satourne",
+   "sat"
+  ],
+  "Sega SG-1000": [
+   "sg1000",
+   "segasgone",
+   "segasg1000"
+  ],
+  "Sharp X1": [
+   "x1",
+   "sharpx1"
+  ],
+  "Sharp X68000": [
+   "x68000",
+   "sharpx68000",
+   "x68k"
+  ],
+  "Sinclair ZX 81": [
+   "zx81",
+   "sinclairzx81"
+  ],
+  "Sinclair ZX Spectrum": [
+   "zxs",
+   "spectrum"
+  ],
+  "SNK Neo Geo": [
+   "snkneogeo",
+   "sng",
+   "ng",
+   "neogeo",
+   "fbnneogeo",
+   "arcneogeo",
+   "arcadesnkneogeo",
+   "arcadesnk",
+   "arcadeneogeo"
+  ],
+  "SNK Neo Geo CD": [
+   "snkngcd",
+   "snkneogeocd",
+   "ngcd",
+   "neogeocd",
+   "neocdz",
+   "neocd",
+   "arcneogeocd",
+   "arcadeneogeocd"
+  ],
+  "SNK Neo Geo Pocket - Color": [
+   "snkngpc",
+   "snkngp",
+   "snkneogeopocketcolor",
+   "snkneogeopocket",
+   "ngpocketcolor",
+   "ngpocket",
+   "ngpc",
+   "ngp",
+   "neogeopocketcolor",
+   "neogeopocket"
+  ],
+  "Sony PlayStation": [
+   "sonypsx",
+   "sonyps1",
+   "sonyps",
+   "sonyplaystation",
+   "psxpbps",
+   "psxpbp",
+   "psxisos",
+   "psxiso",
+   "psxchds",
+   "psxchd",
+   "psx",
+   "pspbps",
+   "pspbp",
+   "psisos",
+   "psiso",
+   "pschds",
+   "pschd",
+   "ps1",
+   "ps",
+   "playstationpbps",
+   "playstationchds",
+   "playstation",
+   "pcsx",
+   "pbps",
+   "pbp",
+   "epsxe"
+  ],
+  "Sony PlayStation Portable": [
+   "sonypsp",
+   "sonyplaystationportable",
+   "psp",
+   "ppsspp",
+   "playstationportable"
+  ],
+  "Super Mario War": [
+   "supermariowar",
+   "superbroswar"
+  ],
+  "SVI - ColecoVision - SG1000": [
+   "svi",
+   "svicoleco",
+   "svicolecovision"
+  ],
+  "Texas Instruments TI-83": [
+   "ti83",
+   "texasinstrumentsti83"
+  ],
+  "The 3DO Company - 3DO": [
+   "3d0",
+   "3do"
+  ],
+  "Thomson MO-TO": [
+   "thomsonmoto",
+   "thomson",
+   "theodore"
+  ],
+  "TIC-80": [
+   "tic80",
+   "t80"
+  ],
+  "Uzebox": [
+   "uzebox"
+  ],
+  "VeMUlator": [
+   "vemulator"
+  ],
+  "Vircon32": [
+   "vircon32"
+  ],
+  "WASM-4": [
+   "wasm4"
+  ],
+  "Watara Supervision": [
+   "watarasupervision",
+   "supervision"
+  ],
+  "Wolfenstein 3D": [
+   "wolfenstein3d",
+   "wolfenstein",
+   "wolf3d",
+   "wolf"
+  ],
+  "Zelda Classic": [
+   "zeldaclassic",
+   "zeldac"
+  ]
+ }
+}

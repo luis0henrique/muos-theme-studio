@@ -118,3 +118,64 @@ class MusicPlayer(QObject):
     def _status(self, status) -> None:
         if status == QMediaPlayer.MediaStatus.EndOfMedia:
             QTimer.singleShot(0, self, self.stop)
+
+
+class NavSounds(QObject):
+    """The theme's navigation sounds (sound/<name>.wav), played in Preview mode as MustardOS plays them.
+
+    MustardOS names (common/platform/audio.c): navigate, confirm, back, keypress, option, error, info_open,
+    info_close, startup, shutdown, reboot, muos.  Missing files stay silent, as on the device (which then
+    plays nothing for that event when theme sounds are chosen).
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.enabled = True
+        self.volume = 0.8
+        self.project = None
+        self._effects: dict[tuple[str, str], object] = {}
+        try:
+            from PySide6.QtMultimedia import QSoundEffect
+            self._cls = QSoundEffect
+        except Exception:  # noqa: BLE001 - QtMultimedia missing: previews stay silent
+            self._cls = None
+        self.last = ""          # name of the last sound requested (for tests and the status bar)
+
+    @property
+    def available(self) -> bool:
+        return self._cls is not None
+
+    def set_project(self, project) -> None:
+        if project is not self.project:
+            self.project = project
+            self._effects.clear()
+
+    def path_for(self, name: str) -> str:
+        if self.project is None:
+            return ""
+        rel = self.project.find_nocase(f"sound/{name}.wav")
+        if not rel:
+            return ""
+        try:
+            return local_file(self.project, rel)
+        except (OSError, KeyError):
+            return ""
+
+    def play(self, name: str) -> bool:
+        """Play sound/<name>.wav when sounds are on; returns True when a file was started."""
+        self.last = name
+        if not self.enabled or self._cls is None:
+            return False
+        path = self.path_for(name)
+        if not path:
+            return False
+        key = (name, path)
+        eff = self._effects.get(key)
+        if eff is None:
+            eff = self._cls(self)
+            eff.setSource(QUrl.fromLocalFile(path))
+            self._effects[key] = eff
+        eff.setVolume(self.volume)
+        eff.stop()
+        eff.play()
+        return True

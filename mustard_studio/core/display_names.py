@@ -138,3 +138,36 @@ def matches(f: SchemeField, needle: str) -> bool:
     hay = " ".join((friendly_name(f.key), f.key, f.key.replace("_", " "), f.section,
                     f"{f.section}.{f.key}", GROUP_LABELS.get(f.section, ""), f.description)).lower()
     return all(part in hay for part in n.split())
+
+
+# ------------------------------------------------------------------ compact names (display only)
+# Shorter words for terms that repeat on almost every row. Only what is shown changes: keys, files and
+# tooltips keep the original names.
+ABBREVIATIONS = {"BACKGROUND": "BG", "PROGRESS": "Prog", "PADDING": "Pad", "PAD": "Pad", "ALIGNMENT": "Align",
+                 "DIRECTION": "Dir", "POSITION": "Pos", "POS": "Pos"}
+
+
+def section_prefix(keys: list[str]) -> str:
+    """The first word most keys of a section share (LIST in [list], OSK in [keyboard]); '' when none."""
+    if not keys:
+        return ""
+    counts: dict[str, int] = {}
+    for k in keys:
+        first = k.split("_", 1)[0]
+        counts[first] = counts.get(first, 0) + 1
+    word, n = max(counts.items(), key=lambda kv: kv[1])
+    return word if n >= 0.6 * len(keys) and n > 1 else ""
+
+
+def compact_name(key: str, prefix: str = "", drop_state: bool = False) -> str:
+    """LIST_DEFAULT_BACKGROUND_ALPHA in [list] under a "Default state" heading -> 'BG Alpha'."""
+    toks = [t for t in key.split("_") if t]
+    if prefix and len(toks) > 1 and toks[0] == prefix:
+        toks = toks[1:]
+    if drop_state:
+        st = state_of(key)
+        rest = [t for t in toks if t != st]
+        if rest:
+            toks = rest
+    words = [ABBREVIATIONS.get(t) or _word(t) for t in toks]
+    return " ".join(words) or friendly_name(key)

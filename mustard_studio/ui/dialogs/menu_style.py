@@ -292,6 +292,8 @@ class StyleDialog(QDialog):
 
     def _draw(self) -> None:
         c = self.ctl
+        if c.resolver is None:              # the project was closed while the redraw timer was pending
+            return
         opts = RenderOptions(preview=True, device=c.device_settings, video_frame=c.render_options.video_frame,
                              style_tweaks=self.data)
         img, _res = render_to_image(c.resolver, self.nav, opts, scale_to_device=False)

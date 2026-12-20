@@ -140,6 +140,61 @@ takes it all back.
 *Device Settings* (Advanced) can also show video wallpapers and another language's pictures. If the theme picks a
 random wallpaper, *View → Next Random Wallpaper* shows the others.
 
+### Catalogue pictures and other device elements
+
+MustardOS reads `catalogue/Folder/grid/<name>.svg` (or png, webp and the other formats it supports) where
+`<name>` is the SD folder name, or else the system the folder is assigned to (for example `Atari 2600`).
+Folders with no picture show an empty cell, as on the device. If your folders have their own names (for
+example Libretro names such as `Commodore - Amiga`), list them in *Device Settings → Sample folders…*, one per
+line, optionally as `Folder = System`, and the preview uses them. *Validate Theme* warns about SVG features
+MustardOS can't draw (text, filters, masks, patterns, `<style>`).
+
+*View → On-screen Keyboard* shows the keyboard (arrow keys move the focus; Back closes it). *Device Settings*
+can show the item counter and the volume or brightness bar at a chosen level. *Content Options* in the screen
+list shows the paged section header; left/right on the header changes the page.
+
+**Catalogue Names** (*Tools → Catalogue Names…*) checks the names of your system pictures (Folder box/grid
+art). MustardOS finds a picture only when its name matches the SD folder name or the name of the system the
+folder is assigned to (for example `Nintendo Game Boy`). Each picture is marked as a recognised system, one of
+your own folders (from *Device Settings → Sample folders…*) or unknown, with a suggested system name. Tick the
+unknown ones, adjust *Rename to* if needed and press *Rename Checked*: box, grid, resolution and focused copies
+are renamed together in one undo step, and nothing is overwritten. *System Lists…* adds name lists from files
+(`core.json`, a `.txt` with one name per line, or a folder such as `MUOS/info/catalogue`) and your own custom
+system names; they are kept in your settings, not in the theme. ROM-folder pictures and `default` are never
+touched.
+
+**Reload Files from Disk** (*File* menu, Ctrl+Alt+R) re-reads files changed by other programs while keeping the
+project, the selected screen and your unsaved edits (files with unsaved edits keep your version and are listed).
+The check also runs when you switch back to the window.
+
+**Target version.** Keys that only MustardOS 2612 reads (for example `CELL_LABEL_LONG_MODE`) are ignored by
+2606. For a theme whose `version.txt` targets 2606 the preview shows them at their built-in default, the Scheme
+Editor shows them in italics tagged “· 2612”, and Validate Theme warns about them.
+
+**Grid current item label on 2606.** MustardOS 2606 cannot size this label to its text: a
+`CURRENT_ITEM_LABEL_WIDTH` or `CURRENT_ITEM_LABEL_HEIGHT` of 0 makes it collapse to its text padding, so neither
+the text nor the background appears. Give both an explicit size (2612 accepts 0 as “fit to the text”). The
+preview and Validate Theme follow the theme's target version.
+
+**Header title.** MustardOS hides the screen name unless the user turns on *Customisation → Header Title*, so
+*Device Settings → Show header title* starts unticked.
+
+**Fonts.** The preview draws the theme's own fonts (.ttf, .otf and .bin) the way the device does. *Device
+Settings → Font* also previews the MustardOS font (Noto Sans) or any .ttf, .otf or .bin file on your computer,
+so you can try a font before adding it to the theme.
+
+**Navigation sounds.** In Preview mode the theme's `sound/*.wav` files play as on the device: navigate when the
+highlight moves, confirm, back, info_open / info_close for the help, option when a paged list changes page,
+keypress on the on-screen keyboard. *View → Navigation Sounds* mutes them.
+
+**Centre guide.** While you drag an object, alignment guides are yellow; when the object is exactly centred on
+the screen, the centre line turns cyan, thicker, and is labelled “centre”.
+
+**Validation results** can be saved with *Export…* in the Validation panel (text, CSV for spreadsheets, or
+Markdown). In the Validation panel, Colour Editor, Catalogue Names and other lists every column can be dragged
+wider or narrower (double-click a divider to fit it); widths are remembered, and right-clicking a header offers
+*Fit Columns to Contents* and *Reset Column Widths*.
+
 ## Scheme Editor
 
 - **Readable names.** Properties are shown as “Help Background Alpha” instead of
@@ -153,6 +208,15 @@ random wallpaper, *View → Next Random Wallpaper* shows the others.
 - **Columns.** Property names take the spare width (long names are shortened with “…” and shown in full in the
   tooltip); Value and Defined in are sized for their content. Drag the column edges to resize them; your widths
   are kept. The **⋯** button still offers overrides, reset, “open in the INI editor” and copy key name.
+- **Compact names** (*View → Compact Property Names*, on by default) drop the word shared by a whole category
+  (“Help”) and shorten common words (Background → BG, Progress → Prog, Padding → Pad, Alignment → Align…). Only
+  the display changes; the tooltip and the files keep the full key.
+- **Rows.** Values the theme sets are bold; rows left at the MustardOS default are dimmed with an empty *Defined
+  in*. ⚠ marks a problem.
+- **Markers.** ◆ marks properties of the colour selected in the Colour Editor; ▸ marks properties of the object
+  selected on the canvas (including its fonts and glyphs). Categories show ◆N / ▸N counts. Both can be shown at
+  once; the tint follows the colour first.
+- **Write to** in the Scheme Editor and in the toolbar are the same setting and stay in step.
 
 ## Colour Editor
 
@@ -164,6 +228,8 @@ equal (0, 255, 18…) are never mixed in.
   lists MustardOS built-in colours the theme does not set.
 - **Selecting a colour** lists its properties below (with the file each one is defined in) and marks them in the
   Scheme Editor with a ◆ and a tint; categories containing them show a ◆count. Click a property to jump to it.
+  Click the selected colour again, click an empty part of the list, press Esc or use **Clear** to deselect it.
+  Selecting a colour never changes the canvas object selection, and the other way round.
 - **Edit… / double-click** opens a colour picker for the checked properties, then a confirmation listing the
   original and new colour, every property and every file that will change. *Where each value is defined*
   edits those files; when an INI alternative is previewed, *As overrides in alternative “…” only* writes to the

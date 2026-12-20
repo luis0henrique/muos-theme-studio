@@ -14,6 +14,9 @@ Writes:
   keys, theme style-tweak keys and ``layout/<screen>.json`` keys, plus the frontend commit it came from;
 * ``mustard_studio/core/data/scheme_fields.json``: the scheme key table (same extractor as
   ``tools/extract_schema.py``);
+* ``mustard_studio/core/data/catalogue_systems.json`` (download mode only): the MustardOS system names
+  (``catalogue`` in MustardOS/internal ``share/info/manifest/core.json``, at ``--systems-ref``), which the editor
+  uses to check catalogue picture names;
 * ``mustard_studio/core/data/theme_json_paths.json`` (download mode only): where the official MustardOS theme
   (MustardOS/internal, share/theme/MustardOS/theme.json) puts each key, used when the editor adds a key to a
   theme.json.
@@ -39,6 +42,10 @@ FACTS_FILE = DATA / "frontend_facts.json"
 SCHEMA_FILE = DATA / "scheme_fields.json"
 PATHS_FILE = DATA / "theme_json_paths.json"
 OFFICIAL_THEME_JSON = "https://raw.githubusercontent.com/MustardOS/internal/{ref}/share/theme/MustardOS/theme.json"
+SYSTEMS_FILE = DATA / "catalogue_systems.json"
+CORE_MANIFEST = "https://raw.githubusercontent.com/MustardOS/internal/{ref}/share/info/manifest/core.json"
+# newest public release; the development branch keeps its system list elsewhere
+SYSTEMS_REF = "2606.0_Andromeda"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from extract_schema import extract as extract_schema  # noqa: E402
@@ -239,12 +246,14 @@ def main(argv: list[str] | None = None) -> int:
                     help="a local MustardOS/frontend checkout (default: download it from GitHub)")
     ap.add_argument("--ref", default="main", help="branch, tag or commit to download (default: main)")
     ap.add_argument("--check", action="store_true", help="write nothing; exit 1 when the data files are stale")
+    ap.add_argument("--systems-ref", default=SYSTEMS_REF,
+                    help=f"MustardOS/internal tag or branch for the system names (default: {SYSTEMS_REF})")
     args = ap.parse_args(argv)
     if args.frontend is None:
         try:
             with downloaded_frontend(args.ref) as (fe, commit):
                 rc = sync(fe, commit, args.check)
-            return max(rc, sync_paths(args.check))
+            return max(rc, sync_paths(args.check), sync_systems(args.check, args.systems_ref))
         except OSError as e:
             print(f"could not download {REPO} {args.ref}: {e}", file=sys.stderr)
             return 2
@@ -266,6 +275,37 @@ def sync_paths(check: bool, ref: str = "main") -> int:
     if check:
         return 1
     PATHS_FILE.write_text(json.dumps(paths, indent=1) + "\n", encoding="utf-8", newline="\n")
+    return 0
+
+
+def parse_systems(core_json: dict, ref: str) -> dict:
+    """MustardOS system names from core.json: every entry's ``catalogue`` value, sorted case-insensitively, and
+    the folder names MustardOS recognises for each (``friendly``: lower case, letters and digits only)."""
+    sys.path.insert(0, str(ROOT))
+    from mustard_studio.core.catalogue import parse_core_json
+    systems = parse_core_json(core_json)
+    return {"source": f"MustardOS/internal {ref} share/info/manifest/core.json",
+            "systems": sorted(systems, key=str.lower),
+            "friendly": {n: systems[n] for n in sorted(systems, key=str.lower) if systems[n]}}
+
+
+def sync_systems(check: bool, ref: str = SYSTEMS_REF) -> int:
+    """Regenerate catalogue_systems.json from MustardOS/internal's core manifest."""
+    try:
+        new = parse_systems(json.loads(_get(CORE_MANIFEST.format(ref=ref))), ref)
+    except (OSError, ValueError) as e:
+        print(f"catalogue_systems.json: could not read core.json at {ref} ({e}); kept as it is")
+        return 0
+    old = json.loads(SYSTEMS_FILE.read_text(encoding="utf-8")) if SYSTEMS_FILE.exists() else {}
+    added = sorted(set(new["systems"]) - set(old.get("systems", [])))
+    removed = sorted(set(old.get("systems", [])) - set(new["systems"]))
+    print(f"catalogue_systems.json: {len(new['systems'])} systems at {ref}, "
+          + ("up to date" if old == new else f"+{len(added)} -{len(removed)}"))
+    if old == new:
+        return 0
+    if check:
+        return 1
+    SYSTEMS_FILE.write_text(dump(new), encoding="utf-8", newline="\n")
     return 0
 
 

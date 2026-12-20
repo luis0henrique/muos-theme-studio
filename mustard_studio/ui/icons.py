@@ -40,7 +40,7 @@ ACTION_ICONS = {
     "act_resourceinspector": "list-search", "act_comparewithscreenshot": "git-compare",
     "act_editassetsmuxzip": "file-zip", "act_playinterfacesound": "volume", "act_documentation": "book",
     "act_bootandpowerscreens": "power", "act_backgroundmusic": "music", "act_ingameoverlays": "battery-2",
-    "act_ledcolours": "bulb", "act_nextrandomwallpaper": "arrows-shuffle",
+    "act_ledcolours": "bulb", "act_nextrandomwallpaper": "arrows-shuffle", "act_onscreenkeyboard": "keyboard", "act_reloadfilesfromdisk": "restore", "act_navigationsounds": "volume", "act_compactpropertynames": "typography", "act_cataloguenames": "tags",
     "act_mustardosthemedocsonline": "world-www", "act_keyboardshortcuts": "keyboard", "act_about": "info-circle",
 }
 
