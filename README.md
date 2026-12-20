@@ -1,8 +1,10 @@
 # MuOS Theme Studio
 
-A desktop editor for **MustardOS** themes. Made with Claude, but with manual review of the code and using my (not so great) understanding of Python and PyQt6. The text below was written by Claude and edited by me.
+A **unofficial** desktop editor for **MustardOS** themes. Made with Claude, but with manual review of the code and using my (not so great) understanding of Python and PyQt6.
 
- Open a `.muxthm`/`.zip`/folder, see the themed interface as it appears on the handheld, move and resize elements with the mouse, edit every scheme key in a graphical or raw editor, manage assets, validate, and export a ready-to-install `.muxthm`.
+Disclaimer: **This project is not affiliated with, endorsed by, or associated with Mustardos or its developers.**
+
+Open a theme with MuOS Theme Studio: choose a `.muxthm`, `.zip` file, or theme folder to see the themed interface as it appears on the handheld, move and resize elements with the mouse, edit every scheme key in a graphical or raw editor, manage assets, validate, and export a ready-to-install `.muxthm`.
 
 ![Editor](docs/images/simple_view.png)
 
