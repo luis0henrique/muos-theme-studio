@@ -126,6 +126,20 @@ def compact(widget, policy=QSizePolicy.Preferred):
     return widget
 
 
+def plain_value(field: SchemeField, raw: str | None) -> str:
+    """A scheme value as short text for a row that is not being edited ("Scroll", "40", "FF8000")."""
+    raw = (raw or "").strip()
+    if field.type == "hex":
+        return raw.upper()
+    if field.enum:
+        try:
+            v = int(raw)
+        except ValueError:
+            return raw
+        return field.enum.get(v, f"{v} - (undocumented)")
+    return raw
+
+
 class ValueEditor(QWidget):
     """Editor for one scheme value. Emits edited(text) with INI text."""
 
@@ -204,6 +218,32 @@ class ValueEditor(QWidget):
             self.line.editingFinished.connect(lambda: self._emit(self.line.text()))
             lay.addWidget(self.line, 1)
             self.kind = "str"
+
+    def begin(self) -> None:
+        """Focus the field ready to type over its value; a drop-down opens its list."""
+        if self.kind == "enum":
+            self.combo.setFocus()
+            self.combo.showPopup()
+            return
+        w = getattr(self, "spin", None) or getattr(self, "dspin", None) or self.line
+        w.setFocus()
+        w.selectAll()
+
+    def commit(self) -> bool:
+        """Save text still being typed. False when it is not a valid value (the field is marked)."""
+        if self.kind == "colour":
+            self._line_done()
+            return self.line.property("invalid") != "true"
+        if self.kind == "alpha":
+            self.spin.interpretText()
+            self._emit(str(self.spin.value()))
+        elif self.kind == "int":
+            self.spin.interpretText()
+        elif self.kind == "float":
+            self.dspin.interpretText()
+        elif self.kind == "str":
+            self._emit(self.line.text())
+        return True
 
     @staticmethod
     def row_height() -> int:
@@ -305,13 +345,15 @@ class ValueEditor(QWidget):
         self._block_set(do)
 
 
-def free_columns(view, key: str, widths: dict[int, int] | None = None, stretch_last: bool = True) -> None:
+def free_columns(view, key: str, widths: dict[int, int] | None = None, stretch_last: bool = True,
+                 on_custom=None) -> None:
     """Make every column of a tree or table view resizable by dragging, and remember the widths.
 
     All columns become Interactive (drag a divider; double-click it to fit the contents), the last one fills
     any spare width, and the view scrolls sideways when the columns are wider than it.  The widths are saved
     in the user's settings under ``columns/<key>``.  Right-click the header for Fit Columns to Contents and
-    Reset Column Widths.
+    Reset Column Widths.  ``on_custom(True)`` reports widths chosen by the user (also saved ones being restored),
+    ``on_custom(False)`` a reset.
     """
     from PySide6.QtCore import QByteArray, QTimer
     from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QMenu
@@ -339,6 +381,8 @@ def free_columns(view, key: str, widths: dict[int, int] | None = None, stretch_l
             for c in range(header.count()):
                 header.setSectionResizeMode(c, QHeaderView.Interactive)
             header.setStretchLastSection(stretch_last)
+            if on_custom:
+                on_custom(True)
     except Exception:  # noqa: BLE001 - an outdated or damaged state keeps the defaults
         apply_defaults()
 
@@ -355,6 +399,8 @@ def free_columns(view, key: str, widths: dict[int, int] | None = None, stretch_l
     header.sectionResized.connect(lambda *_a: timer.start() if header.underMouse() else None)
 
     def fit() -> None:
+        if on_custom:
+            on_custom(True)
         for c in range(header.count() - (1 if stretch_last else 0)):
             view.resizeColumnToContents(c)
         timer.start()
@@ -365,6 +411,8 @@ def free_columns(view, key: str, widths: dict[int, int] | None = None, stretch_l
             Preferences().s.remove(pref_key)
         except Exception:  # noqa: BLE001
             pass
+        if on_custom:
+            on_custom(False)
 
     def menu(pos) -> None:
         m = QMenu(header)
