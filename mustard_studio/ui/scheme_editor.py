@@ -64,7 +64,7 @@ class SchemeEditor(QWidget):
         self.split.setChildrenCollapsible(False)
         self.sections = _SectionList()
         self.sections.currentItemChanged.connect(self._section_changed)
-        self.panel = PropertyPanel(ctl, grouped=False)
+        self.panel = PropertyPanel(ctl, grouped=False, contextual=True)
         self.panel.compact = True
         self.panel.setMinimumWidth(120)
         self._colour_keys: set = set()
@@ -254,15 +254,14 @@ class SchemeEditor(QWidget):
 
     # ---------------------------------------------------------------- layout
     def save_layout(self) -> dict:
-        return {"split": bytes(self.split.saveState()).hex(), "header": self.panel.header_state().hex()}
+        return {"split": bytes(self.split.saveState()).hex()}
 
     def restore_layout(self, state) -> None:
-        """Restore saved splitter/column positions; ignore anything outdated or degenerate."""
+        """Restore the saved splitter position (column widths are kept by the table itself); ignore anything outdated or degenerate."""
         if not isinstance(state, dict):
             return
         try:
             split = bytes.fromhex(state.get("split", ""))
-            header = bytes.fromhex(state.get("header", ""))
         except (TypeError, ValueError):
             return
         if split and self.split.restoreState(split):
@@ -271,8 +270,6 @@ class SchemeEditor(QWidget):
             if len(sizes) != 2 or not (80 <= sizes[0] <= 420):
                 self.split.setSizes([self.sections.sizeHint().width(), 10_000])
                 self._user_split = False
-        if header:
-            self.panel.restore_header_state(header)
 
 
 class _SectionList(QListWidget):
