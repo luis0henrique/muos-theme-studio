@@ -185,7 +185,8 @@ so you can try a font before adding it to the theme.
 
 **Navigation sounds.** In Preview mode the theme's `sound/*.wav` files play as on the device: navigate when the
 highlight moves, confirm, back, info_open / info_close for the help, option when a paged list changes page,
-keypress on the on-screen keyboard. *View → Navigation Sounds* mutes them.
+keypress on the on-screen keyboard. The speaker button above the canvas (also *View → Navigation Sounds*)
+shows the state: “Sounds on”, or a crossed-out speaker labelled “Muted”. Click it to switch.
 
 **Centre guide.** While you drag an object, alignment guides are yellow; when the object is exactly centred on
 the screen, the centre line turns cyan, thicker, and is labelled “centre”.
