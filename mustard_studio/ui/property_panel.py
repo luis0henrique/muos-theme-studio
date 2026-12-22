@@ -3,24 +3,31 @@ override/reset actions. Used by the Properties Inspector and the Scheme Editor.
 
 Names are shown in readable form ("Help Background Alpha"); the INI section and
 key are always available in the tooltip and are what is read and written.
+
+With ``contextual=True`` (Scheme Editor) rows show plain text, and an editor exists only for the row under the
+mouse and the row being edited. A category of 90 keys then needs two editors at most instead of 90.
 """
 from __future__ import annotations
 
 import html
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QBrush, QGuiApplication
-from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QMenu, QToolButton, QTreeWidget, QTreeWidgetItem,
-                               QWidget)
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QBrush, QColor, QGuiApplication, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QHeaderView, QMenu, QToolButton, QToolTip, QTreeWidget,
+                               QTreeWidgetItem, QWidget)
 
 from ..core.display_names import compact_name, display_names, matches, ordered, section_prefix
 from ..core.scheme_schema import GROUP_LABELS, SchemeField
 from . import theme_colours as tc
 from .controller import ProjectController
 from .icons import icon
-from .widgets import ElidedLabel, ValueEditor
+from .widgets import ElidedLabel, ValueEditor, free_columns, plain_value
 
 VALUE_COLUMN_WIDTH = 150      # swatch + hex, or slider + 0-255 field
+CONTEXT_VALUE_WIDTH = 118     # contextual rows: room for every kind of editor, so none covers "Defined in"
+MENU_WIDTH = 24               # room kept beside the source name for the ⋯ button of a contextual row
+TIP_DELAY_MS = 1000           # the mouse rests this long on a name before its tooltip appears
+HOVER_DELAY_MS = 40           # rows the mouse only passes over never build an editor
 PROPERTY_MIN_WIDTH = 140     # the name column is never squeezed below this by automatic sizing
 MARK = "◆ "                   # rows using the colour selected in the Colour Editor (marker + tint, not colour alone)
 OBJECT_MARK = "▸ "            # rows that affect the element selected on the canvas
@@ -37,12 +44,94 @@ def _short_source(path: str) -> str:
     return rel.split("/")[-1] + (" (screen)" if screen else "")
 
 
+def _swatch(raw: str) -> QIcon:
+    """Small colour square for a plain colour value (theme data, so the fill is the value itself)."""
+    try:
+        rgb = int(raw, 16) & 0xFFFFFF
+    except ValueError:
+        return QIcon()
+    pm = QPixmap(14, 14)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setPen(QColor("#808080"))
+    p.setBrush(QColor(rgb))
+    p.drawRect(0, 0, 13, 13)
+    p.end()
+    return QIcon(pm)
+
+
+class RowEditor(QWidget):
+    """The editor, source name and ⋯ button laid over the Value and Defined in cells of one contextual row."""
+
+    def __init__(self, panel: "PropertyPanel", ident: tuple[str, str], field: SchemeField):
+        super().__init__(panel.viewport())
+        self.panel = panel
+        self.ident = ident
+        self.active = False          # being edited (has or had the focus), not just under the mouse
+        self.undo_start = 0          # undo position when editing began: Esc returns to it
+        self.edited = False
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.editor = ValueEditor(field)
+        self.src = ElidedLabel()
+        self.btn = panel._menu_button(ident)
+        lay.addWidget(self.editor)
+        lay.addSpacing(3)                # where the plain text of the cell starts
+        lay.addWidget(self.src, 1)
+        lay.addWidget(self.btn)
+        self.editor.setContentsMargins(0, 0, 4, 0)
+        for w in (self, *self.findChildren(QWidget)):
+            w.installEventFilter(self)
+            w.setToolTip("")             # tooltips belong to the Property column only
+        self.btn.setAccessibleName("Overrides, reset, open the file")
+
+    def place(self) -> None:
+        """Cover the Value and Defined in cells of the row."""
+        row = self.panel._rows.get(self.ident)
+        rect = self.panel.visualItemRect(row[0]) if row else None
+        if rect is None or not rect.isValid():
+            self.hide()
+            return
+        hdr = self.panel.header()
+        x, value_w = hdr.sectionViewportPosition(1), hdr.sectionSize(1)
+        self.editor.setFixedWidth(value_w)       # never over "Defined in": the file name stays readable
+        if self.editor.kind == "alpha":
+            self.editor.slider.setVisible(value_w >= 100)          # a narrow column keeps the number field
+        self.setGeometry(x, rect.y(), value_w + hdr.sectionSize(2), rect.height())
+        self.show()
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        et = event.type()
+        if et == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            self.panel._activate(self)
+        elif et == QEvent.FocusIn:
+            self.panel._activate(self)
+        elif et == QEvent.FocusOut:
+            self.panel._later_check_focus()
+        elif et == QEvent.KeyPress and self.active and obj is not self.btn:
+            if event.key() == Qt.Key_Escape:
+                self.panel.cancel_edit()
+                return True
+            if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+                if self.editor.commit():
+                    self.panel.finish_edit()
+                return True
+        return False
+
+
 class PropertyPanel(QTreeWidget):
     openFile = Signal(str, str, str)     # path, section, key
 
-    def __init__(self, ctl: ProjectController, parent=None, grouped: bool = False, ordered_view: bool = True):
+    def __init__(self, ctl: ProjectController, parent=None, grouped: bool = False, ordered_view: bool = True,
+                 contextual: bool = False):
         super().__init__(parent)
         self.ctl = ctl
+        self.contextual = contextual
+        self._active: RowEditor | None = None      # the row being edited
+        self._hover: RowEditor | None = None       # the row under the mouse
+        self._mouse: QPoint | None = None          # last mouse position over the rows
+        self._menu_open = False
         self.grouped = grouped
         self.ordered_view = ordered_view
         self.setColumnCount(3)
@@ -56,19 +145,40 @@ class PropertyPanel(QTreeWidget):
         hdr.setSectionResizeMode(2, QHeaderView.Interactive)
         hdr.setMinimumSectionSize(48)
         fm = self.fontMetrics()
-        self.setColumnWidth(1, VALUE_COLUMN_WIDTH)
-        # wide enough for "ClassicDark.ini" plus the ⋯ button; longer names are elided with a tooltip
-        self.setColumnWidth(2, fm.horizontalAdvance("ClassicDark.ini") + 34)
+        # wide enough for "ClassicDark.ini" plus the ⋯ button; longer names are elided
+        self._def_widths = (CONTEXT_VALUE_WIDTH if contextual else VALUE_COLUMN_WIDTH,
+                            fm.horizontalAdvance("ClassicDark.ini") + 34)
+        self.setColumnWidth(1, self._def_widths[0])
+        self.setColumnWidth(2, self._def_widths[1])
         self.setTextElideMode(Qt.ElideRight)
-        self._def_widths = (VALUE_COLUMN_WIDTH, fm.horizontalAdvance("ClassicDark.ini") + 34)
         self._user_cols = False
         self._auto_resizing = False
         hdr.sectionResized.connect(self._section_resized)
+        if contextual:
+            free_columns(self, "scheme_editor", on_custom=self._columns_customised)
         self._row_h = self.fontMetrics().height() + 10     # header rows match editor rows
         self.setRootIsDecorated(grouped)
         self.setAlternatingRowColors(True)
         # Rows hold editor widgets of different heights; let each row size to its editor.
         self.setUniformRowHeights(False)
+        if contextual:
+            self._row_h = max(self._row_h, ValueEditor.row_height())
+            self.setIconSize(QSize(14, 14))
+            self.viewport().setMouseTracking(True)
+            self._hover_timer = QTimer(self)
+            self._hover_timer.setSingleShot(True)
+            self._hover_timer.setInterval(HOVER_DELAY_MS)
+            self._hover_timer.timeout.connect(self._update_hover)
+            self._focus_timer = QTimer(self)
+            self._focus_timer.setSingleShot(True)
+            self._focus_timer.setInterval(0)
+            self._focus_timer.timeout.connect(self._check_focus)
+            self._tip_timer = QTimer(self)
+            self._tip_timer.setSingleShot(True)
+            self._tip_timer.setInterval(TIP_DELAY_MS)
+            self._tip_timer.timeout.connect(self._show_tip)
+            self.itemClicked.connect(self._row_clicked)
+            hdr.sectionResized.connect(lambda *_a: self._place_editors())
         self.setHorizontalScrollMode(QTreeWidget.ScrollPerPixel)
         self.keys: list[tuple[str, str]] = []
         self.explicit_target: str | None = None    # write all edits to this file when set
@@ -101,6 +211,7 @@ class PropertyPanel(QTreeWidget):
         bar.setValue(pos)
 
     def _rebuild(self) -> None:
+        self._close_editors()
         self.clear()
         self._rows.clear()
         r = self.ctl.resolver
@@ -143,7 +254,7 @@ class PropertyPanel(QTreeWidget):
         it.setData(0, ROLE_HEADER, True)
         it.setToolTip(0, tip)
         it.setFirstColumnSpanned(True)
-        it.setSizeHint(0, QSize(-1, self._row_h))
+        it.setSizeHint(0, QSize(0, self._row_h))
         return it
 
     def _add_fields(self, parent: QTreeWidgetItem, fields: list[SchemeField], eff, subgroups: bool) -> None:
@@ -162,6 +273,10 @@ class PropertyPanel(QTreeWidget):
             sec, key = f.ident
             item = QTreeWidgetItem(parent, [self._names.get(f.ident, key), "", ""])
             item.setData(0, ROLE_IDENT, (sec, key))
+            if self.contextual:
+                item.setSizeHint(0, QSize(0, self._row_h))
+                self._rows[(sec, key)] = (item, None, None)
+                continue
             editor = ValueEditor(f)
             editor.edited.connect(lambda text, s=sec, k=key: self._edited(s, k, text))
             self.setItemWidget(item, 1, editor)
@@ -170,16 +285,19 @@ class PropertyPanel(QTreeWidget):
             hl.setContentsMargins(4, 0, 0, 0)
             hl.setSpacing(0)
             src = ElidedLabel()
-            btn = QToolButton()
-            btn.setIcon(icon("dots"))
-            btn.setAutoRaise(True)
-            btn.setToolTip("Overrides, reset, open the file…")
-            btn.setFixedSize(22, 20)
-            btn.clicked.connect(lambda _c=False, s=sec, k=key, b=btn: self._menu(s, k, b))
             hl.addWidget(src, 1)
-            hl.addWidget(btn)
+            hl.addWidget(self._menu_button((sec, key)))
             self.setItemWidget(item, 2, holder)
             self._rows[(sec, key)] = (item, editor, src)
+
+    def _menu_button(self, ident: tuple[str, str]) -> QToolButton:
+        btn = QToolButton()
+        btn.setIcon(icon("dots"))
+        btn.setAutoRaise(True)
+        btn.setToolTip("Overrides, reset, open the file…")
+        btn.setFixedSize(22, 20)
+        btn.clicked.connect(lambda _c=False: self._menu(*ident, btn))
+        return btn
 
     def _compact_names(self, seq: list[tuple[str, SchemeField]], drop_state: bool) -> None:
         """Shorter names for one list: no repeated section word, no state word under a state heading, and
@@ -244,20 +362,9 @@ class PropertyPanel(QTreeWidget):
             e = eff.get((sec, key))
             if e is None:
                 continue
-            editor.set_value(e.raw)
-            if e.layer is None:
-                src.setText("")                   # built-in default: left blank so the theme's own values stand out
-                tc.set_tone(src, "muted")
-                src.setToolTip("Built-in MustardOS default (not set by the theme)")
-            else:
-                src.setText(_short_source(e.layer.path))
-                tc.set_tone(src, "" if e.layer.editable else "readonly")
-                tip = f"Effective value from {e.layer.label}<br><code>{html.escape(e.layer.path)}</code>"
-                if e.shadowed:
-                    tip += "<br>Overrides: " + ", ".join(f"{l.path} = {v}" for l, v in e.shadowed)
-                if not e.layer.editable:
-                    tip += "<br>(read-only layer)"
-                src.setToolTip(tip)
+            if editor is not None:
+                editor.set_value(e.raw)
+                self._show_source(src, e)
             newer = r.ignored_by_target(sec, key)
             tip = self._tooltip(e.field, e)
             if newer:
@@ -265,7 +372,10 @@ class PropertyPanel(QTreeWidget):
                         f"version.txt ({html.escape(r.target_version())}) targets a release that ignores this "
                         "setting, so the preview and the device use the built-in behaviour.</span>")
             item.setToolTip(0, tip)
-            editor.setToolTip(tip)
+            if editor is not None:
+                editor.setToolTip(tip)
+            else:
+                self._show_plain((sec, key), e, dim=e.is_default or newer)
             # Set by the theme: bold, normal colour. Built-in default: dimmed, no marker. Problem: ⚠ (not colour
             # alone). A key the theme's MustardOS version ignores: dimmed, italic, tagged "2612".
             self._status[(sec, key)] = "⚠" if e.problems else ""
@@ -280,6 +390,221 @@ class PropertyPanel(QTreeWidget):
             font.setItalic(newer)
             item.setFont(0, font)
         self._apply_highlight()
+
+    @staticmethod
+    def _show_source(src: ElidedLabel, e) -> None:
+        """The "Defined in" text and tooltip for one effective value."""
+        if e.layer is None:
+            src.setText("")                   # built-in default: left blank so the theme's own values stand out
+            tc.set_tone(src, "muted")
+            src.setToolTip("Built-in MustardOS default (not set by the theme)")
+            return
+        src.setText(_short_source(e.layer.path))
+        tc.set_tone(src, "" if e.layer.editable else "readonly")
+        tip = f"Effective value from {e.layer.label}<br><code>{html.escape(e.layer.path)}</code>"
+        if e.shadowed:
+            tip += "<br>Overrides: " + ", ".join(f"{l.path} = {v}" for l, v in e.shadowed)
+        if not e.layer.editable:
+            tip += "<br>(read-only layer)"
+        src.setToolTip(tip)
+
+    # -------------------------------------------------------- contextual rows
+    def _show_plain(self, ident: tuple[str, str], e, dim: bool) -> None:
+        """Value and source as plain text, or nothing while an editor lies over them."""
+        item = self._rows[ident][0]
+        covering = [ed for ed in (self._active, self._hover) if ed is not None and ed.ident == ident]
+        for ed in covering:
+            ed.editor.set_value(e.raw)
+            self._show_source(ed.src, e)
+            if e.layer is not None and e.layer.editable:
+                tc.set_tone(ed.src, "dim")       # same shade as the plain text it replaces
+            ed.src.setToolTip("")
+        text, swatch, source = "", QIcon(), ""
+        if not covering:
+            text = plain_value(e.field, e.raw)
+            if e.field.type == "hex":
+                swatch = _swatch(e.raw)
+            source = _short_source(e.layer.path) if e.layer else ""
+        item.setText(1, text)
+        item.setIcon(1, swatch)
+        item.setText(2, source)
+        item.setForeground(1, QBrush(tc.colour("muted" if dim else "text")))
+        item.setForeground(2, QBrush(tc.colour("text_dim" if e.layer is None or e.layer.editable else "readonly")))
+
+    def _refresh_row(self, ident: tuple[str, str]) -> None:
+        r = self.ctl.resolver
+        if r is None or ident not in self._rows:
+            return
+        e = r.effective(self.ctl.module).get(ident)
+        if e is not None:
+            self._show_plain(ident, e, dim=e.is_default or ident in self._newer)
+
+    def _make_editor(self, ident: tuple[str, str]) -> RowEditor:
+        ed = RowEditor(self, ident, self.ctl.resolver.schema.get(*ident))
+        ed.editor.edited.connect(lambda text: self._contextual_edit(ed, text))
+        return ed
+
+    def _contextual_edit(self, ed: RowEditor, text: str) -> None:
+        """Save an edit. Fields also report on losing the focus: an unchanged value must not become an override."""
+        r = self.ctl.resolver
+        e = r.effective(self.ctl.module).get(ed.ident) if r else None
+        if e is None or text == e.raw:
+            return
+        # One undo step for the whole edit, separate from earlier ones, so that Esc returns to the value before it.
+        ed.edited = True
+        self._edited(*ed.ident, text, merge_key=f"row|{id(ed)}|{ed.undo_start}")
+
+    def _show_hover(self, ident: tuple[str, str] | None) -> None:
+        old = self._hover
+        if (old.ident if old else None) == ident:
+            return
+        self._hover = None
+        if old is not None:
+            self._drop(old)
+        if ident is not None and not (self._active and self._active.ident == ident):
+            self._hover = self._make_editor(ident)
+            self._refresh_row(ident)
+            self._hover.place()
+
+    def _update_hover(self) -> None:
+        if self._menu_open:
+            return
+        item = self.itemAt(self._mouse) if self._mouse is not None else None
+        ident = item.data(0, ROLE_IDENT) if item is not None else None
+        self._show_hover(tuple(ident) if ident else None)
+
+    def _drop(self, ed: RowEditor) -> None:
+        ed.hide()
+        ed.deleteLater()             # it may be the sender of the signal being handled
+        self._refresh_row(ed.ident)
+
+    def _activate(self, ed: RowEditor) -> None:
+        """The user started using an editor: keep it open until the edit ends."""
+        if ed is self._active or ed is not self._hover:
+            return
+        self.finish_edit(refocus=False)
+        self._hover, self._active = None, ed
+        ed.active = True
+        ed.undo_start = self.ctl.undo.index()
+        self.setCurrentItem(self._rows[ed.ident][0])
+
+    def open_editor(self, ident: tuple[str, str]) -> ValueEditor | None:
+        """Start editing a row, ready to type. A drop-down list opens at once."""
+        if ident not in self._rows or self.ctl.resolver is None:
+            return None
+        if not (self._active and self._active.ident == ident):
+            self._show_hover(ident)
+            self._activate(self._hover)
+        self._active.editor.begin()
+        return self._active.editor
+
+    def finish_edit(self, refocus: bool = True) -> None:
+        """Close the editor in use; its value is already saved."""
+        ed, self._active = self._active, None
+        if ed is None:
+            return
+        if refocus:
+            self.setFocus()
+        self._drop(ed)
+        if self._mouse is not None:
+            self._hover_timer.start()
+
+    def cancel_edit(self) -> None:
+        """Esc: put back the value the row had when editing began."""
+        ed = self._active
+        if ed is None:
+            return
+        ed.editor.edited.disconnect()        # text typed but not saved is dropped
+        while ed.edited and self.ctl.undo.index() > ed.undo_start:
+            self.ctl.undo.undo()
+        self.finish_edit()
+
+    def _later_check_focus(self) -> None:
+        self._focus_timer.start()
+
+    def _check_focus(self) -> None:
+        """Close the editor once the focus has moved elsewhere in the program (not into its own list or dialog)."""
+        w = QApplication.focusWidget()
+        if self._active is None or w is None or self._menu_open or QApplication.activePopupWidget():
+            return
+        while w is not None:
+            if w is self._active:
+                return
+            w = w.parentWidget()
+        self.finish_edit(refocus=False)
+
+    def _row_clicked(self, item: QTreeWidgetItem, _column: int) -> None:
+        ident = item.data(0, ROLE_IDENT)
+        if ident:
+            self.open_editor(tuple(ident))
+
+    def _close_editors(self) -> None:
+        for ed in (self._active, self._hover):
+            if ed is not None:
+                ed.hide()
+                ed.deleteLater()
+        self._active = self._hover = None
+
+    def _place_editors(self) -> None:
+        for ed in (self._active, self._hover):
+            if ed is not None:
+                ed.place()
+
+    def viewportEvent(self, event) -> bool:  # noqa: N802
+        if self.contextual:
+            et = event.type()
+            if et == QEvent.MouseMove:
+                self._mouse = event.position().toPoint()
+                self._hover_timer.start()
+                self._tip_timer.start()
+            elif et == QEvent.Leave:
+                self._mouse = None
+                self._hover_timer.start()
+                self._tip_timer.stop()
+            elif et in (QEvent.MouseButtonPress, QEvent.Wheel):
+                self._tip_timer.stop()
+            elif et == QEvent.ToolTip:
+                return True                  # Qt shows the next tooltip at once after a first one; _show_tip waits
+        return super().viewportEvent(event)
+
+    def _show_tip(self) -> None:
+        """The full description of a property, once the mouse has rested on its name."""
+        if self._mouse is None or self._menu_open or self.columnAt(self._mouse.x()) != 0:
+            return
+        item = self.itemAt(self._mouse)
+        if item is None or not item.toolTip(0) or QApplication.activePopupWidget():
+            return
+        cell = self.visualRect(self.indexFromItem(item, 0))
+        QToolTip.showText(self.viewport().mapToGlobal(self._mouse), item.toolTip(0), self.viewport(), cell)
+
+    def sizeHintForColumn(self, column: int) -> int:  # noqa: N802
+        """Fit Columns to Contents leaves room for the editor and ⋯ button that appear in a contextual row."""
+        w = super().sizeHintForColumn(column)
+        if self.contextual and column == 1:
+            return max(w, CONTEXT_VALUE_WIDTH)
+        return w + MENU_WIDTH if self.contextual and column == 2 else w
+
+    def scrollContentsBy(self, dx: int, dy: int) -> None:  # noqa: N802
+        super().scrollContentsBy(dx, dy)
+        if self.contextual:
+            self._show_hover(None)           # rows move under the mouse: no editors while scrolling
+            self._place_editors()
+            if self._mouse is not None:
+                self._hover_timer.start()
+
+    def updateGeometries(self) -> None:  # noqa: N802
+        super().updateGeometries()
+        if self.contextual:
+            self._place_editors()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if self.contextual and event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_F2):
+            item = self.currentItem()
+            ident = item.data(0, ROLE_IDENT) if item is not None else None
+            if ident:
+                self.open_editor(tuple(ident))
+                return
+        super().keyPressEvent(event)
 
     # -------------------------------------------------------------- highlight
     def set_highlight(self, keys: set[tuple[str, str]]) -> None:
@@ -323,13 +648,15 @@ class PropertyPanel(QTreeWidget):
             return self.explicit_target
         return self.ctl.target_for(sec, key)
 
-    def _edited(self, sec: str, key: str, text: str) -> None:
+    def _edited(self, sec: str, key: str, text: str, merge_key: str = "") -> None:
         if self.ctl.project is None:
             return
         f = self.ctl.resolver.schema.get(sec, key)
         if f and f.type == "hex":
             text = text.upper()
-        self.ctl.set_value(sec, key, text, file=self._target(sec, key))
+        target = self._target(sec, key)
+        self.ctl.set_values([(target, sec, key, text)], f"Set {key} = {text}",
+                            merge_key=merge_key or f"{target}|{sec}|{key}")
 
     def _menu(self, sec: str, key: str, btn: QToolButton) -> None:
         r = self.ctl.resolver
@@ -380,12 +707,23 @@ class PropertyPanel(QTreeWidget):
             m.addSeparator()
             for layer, val in e.shadowed:
                 m.addAction(f"Also defined in {layer.path} = {val}").setEnabled(False)
-        m.exec(btn.mapToGlobal(btn.rect().bottomLeft()))
+        self._menu_open = True               # a contextual row keeps its button while the menu is open
+        try:
+            m.exec(btn.mapToGlobal(btn.rect().bottomLeft()))
+        finally:
+            self._menu_open = False
+        if self.contextual:
+            self._hover_timer.start()
 
     # ------------------------------------------------------------ columns
     def _section_resized(self, idx: int, _old: int, _new: int) -> None:
-        if not self._auto_resizing and idx in (1, 2) and self.header().underMouse():
+        if not self._auto_resizing and (self.contextual or idx in (1, 2)) and self.header().underMouse():
             self._user_cols = True            # respect manual adjustments from now on
+
+    def _columns_customised(self, custom: bool) -> None:
+        """The user set the widths (kept as they are) or reset them (they follow the panel's width again)."""
+        self._user_cols = custom
+        self._fit_columns()
 
     def resizeEvent(self, e) -> None:  # noqa: N802
         super().resizeEvent(e)
@@ -397,27 +735,19 @@ class PropertyPanel(QTreeWidget):
             return
         avail = self.viewport().width()
         val, src = self._def_widths
-        spare = avail - val - src - PROPERTY_MIN_WIDTH
+        name_min = 110 if self.contextual else PROPERTY_MIN_WIDTH
+        spare = avail - val - src - name_min
         if spare < 0:
             cut_src = min(-spare, src - 70)
             src -= max(0, cut_src)
             spare += max(0, cut_src)
             if spare < 0:
-                val = max(112, val + spare)
+                val = max(min(val, 112), val + spare)
         self._auto_resizing = True
         try:
             self.setColumnWidth(1, val)
             self.setColumnWidth(2, src)
+            if self.contextual:                # freely resizable: the name column is not a stretching one
+                self.setColumnWidth(0, max(name_min, avail - val - src))
         finally:
             self._auto_resizing = False
-
-    def header_state(self) -> bytes:
-        return bytes(self.header().saveState())
-
-    def restore_header_state(self, data) -> None:
-        if data:
-            try:
-                self.header().restoreState(data)
-                self._user_cols = True
-            except Exception:  # noqa: BLE001 - outdated state: keep the defaults
-                pass
