@@ -531,6 +531,8 @@ class MainWindow(QMainWindow):
     def _toggle_sounds(self, on: bool) -> None:
         self.prefs.set("nav_sounds", bool(on))
         self.canvas.sounds.enabled = bool(on)
+        self._show_sound_state()
+        self.statusBar().showMessage("Navigation sounds on" if on else "Navigation sounds muted", 2500)
 
     def _toggle_compact(self, on: bool) -> None:
         self.prefs.set("compact_names", bool(on))
@@ -779,6 +781,7 @@ class MainWindow(QMainWindow):
         m.addAction(self.a_sounds)
         self.a_sounds.setChecked(bool(self.prefs.get("nav_sounds", True)))
         self.canvas.sounds.enabled = self.a_sounds.isChecked()
+        self._show_sound_state()
         m.addSeparator()
         m.addAction(self.a_simple)
         m.addAction(self.a_advanced)
@@ -916,6 +919,20 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_hdr_buttons"):
             for btn, name in self._hdr_buttons:
                 btn.setIcon(icon(name))
+        self._show_sound_state()
+
+    def _show_sound_state(self) -> None:
+        """Speaker icon and label for the navigation sounds: on, or muted (crossed-out, warning colour)."""
+        a = getattr(self, "a_sounds", None)
+        if a is None:
+            return
+        on = a.isChecked()
+        from .icons import ICON_DIR
+        off = "volume-off" if (ICON_DIR / "volume-off.svg").exists() else "volume"   # older icon sets
+        a.setIcon(icon("volume") if on else icon(off, tone="warning"))
+        a.setIconText("Sounds on" if on else "Muted")
+        a.setToolTip(("Navigation sounds are on: the theme's sound/*.wav files play in Preview mode. Click to mute."
+                      if on else "Navigation sounds are muted. Click to hear the theme's sounds in Preview mode."))
 
     def _update_undo_actions(self) -> None:
         try:
@@ -982,13 +999,18 @@ class MainWindow(QMainWindow):
         tool(self.a_zoom_in)
         tool(self.a_fit)
         tool(self.a_actual)
+        sep()
+        # navigation sounds: the button shows the current state (speaker / crossed-out speaker)
+        self.btn_sounds = tool(self.a_sounds)
+        self.btn_sounds.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.btn_sounds.setObjectName("sound_toggle")
         h.addStretch(1)
         self.res_chip = ChipLabel("")
         self.res_chip.setObjectName("res_chip")
         h.addWidget(self.res_chip)
         b = tool(self.a_compare_res)
         b.setToolTip("Compare two resolutions side by side")
-        self.canvas_header.text_buttons = [self.btn_edit, self.btn_preview]
+        self.canvas_header.text_buttons = [self.btn_edit, self.btn_preview, self.btn_sounds]
         self.canvas_header.optional = [self.zoom_label]
         self.canvas_header.elastic = [self.res_chip]
         self._apply_icons()
@@ -1539,7 +1561,7 @@ class MainWindow(QMainWindow):
             w.setEnabled(not busy)
         self.canvas.setEnabled(not busy)
         always = {self.a_exit, self.a_prefs, self.a_docs, self.a_online, self.a_keys, self.a_about,
-                  self.a_reset_layout}
+                  self.a_reset_layout, self.a_sounds, self.a_compact}
         no_project = {self.a_new, self.a_open, self.a_open_archive, self.a_open_folder}
         safe = self._safe_while_busy()
         for a in self.all_actions:
