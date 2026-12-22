@@ -79,7 +79,7 @@ def test_a_scheme_editor_names_tooltips_and_saving(qtbot, win, tmp_path):
     idle(qtbot, win)
     sch = win.scheme
     sch.reveal(("help", "HELP_RADIUS"))
-    item, editor, _src = sch.panel._rows[("help", "HELP_RADIUS")]
+    item = sch.panel._rows[("help", "HELP_RADIUS")][0]
     # compact readable name: the section word is not repeated ("Radius" in [help]); set values are bold
     assert item.text(0) == "Radius" and item.font(0).bold() == (not sch.panel._status.get(("help", "HELP_RADIUS")) and
                                                                not win.ctl.resolver.effective(win.ctl.module)[
@@ -88,9 +88,9 @@ def test_a_scheme_editor_names_tooltips_and_saving(qtbot, win, tmp_path):
     item = sch.panel._rows[("help", "HELP_RADIUS")][0]
     assert item.text(0) == "Help Radius"
     win._toggle_compact(True)
-    item, editor, _src = sch.panel._rows[("help", "HELP_RADIUS")]
+    item = sch.panel._rows[("help", "HELP_RADIUS")][0]
     assert "help.HELP_RADIUS" in item.toolTip(0) and "Defined in" in item.toolTip(0)
-    editor.spin.setValue(22)
+    sch.panel.open_editor(("help", "HELP_RADIUS")).spin.setValue(22)
     doc = win.ctl.project.get_ini("scheme/default.ini")
     assert doc.get("help", "HELP_RADIUS") == "22"
     assert "HELP_RADIUS = 22" in win.ctl.project.read_bytes("scheme/default.ini").decode()
@@ -182,15 +182,17 @@ def test_d_wheel_scrolls_panel_not_value(qtbot, win, tmp_path):
     sch.reveal(("list", "LIST_DEFAULT_RADIUS"))
     panel = sch.panel
     panel.verticalScrollBar().setValue(0)
-    _item, editor, _s = panel._rows[("list", "LIST_DEFAULT_RADIUS")]
-    spin = editor.spin
+    ident = next(i for i, f in ((i, win.ctl.resolver.schema.get(*i)) for i in panel._rows)
+                 if f.type in ("int", "uint") and not f.enum and not f.is_alpha)
+    panel._show_hover(ident)                                           # the row under the mouse
+    spin = panel._hover.editor.spin
     before = spin.value()
     undo_before = win.ctl.undo.count()
     _wheel(spin)
     qtbot.wait(20)
-    assert spin.value() == before and win.ctl.undo.count() == undo_before
+    assert int(win.ctl.resolver.effective(win.ctl.module)[ident].raw) == before and win.ctl.undo.count() == undo_before
     assert panel.verticalScrollBar().value() > 0                       # the panel scrolled instead
-    spin.setFocus()
+    spin = panel.open_editor(ident).spin
     qtbot.waitUntil(spin.hasFocus, timeout=2000)
     _wheel(spin)                                                       # intentional: focused field
     assert spin.value() != before

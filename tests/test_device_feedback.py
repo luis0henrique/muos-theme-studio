@@ -330,9 +330,31 @@ def test_sound_button_shows_mute_state(qtbot):
     from mustard_studio.ui.main_window import MainWindow
     w = MainWindow()
     qtbot.addWidget(w)
-    assert w.btn_sounds.defaultAction() is w.a_sounds
-    w.a_sounds.trigger()                  # mute
+    assert not w.btn_sounds.isCheckable()          # a plain button: only the icon changes
+    w.a_sounds.trigger()                  # mute (the header button is disabled until a theme is open)
     assert not w.a_sounds.isChecked() and w.a_sounds.iconText() == "Muted"
     assert w.canvas.sounds.enabled is False
     w.a_sounds.trigger()                  # on again
     assert w.a_sounds.iconText() == "Sounds on" and w.canvas.sounds.enabled
+
+
+def test_short_sounds_are_padded_for_playback(tmp_path, monkeypatch):
+    import wave
+    from mustard_studio.ui.media import MIN_SOUND_SECONDS, playable_wav
+    short = tmp_path / "navigate.wav"
+    with wave.open(str(short), "wb") as w:
+        w.setnchannels(2), w.setsampwidth(2), w.setframerate(44100)
+        w.writeframes(b"\x10\x00" * 2 * 800)                 # about 18 ms
+    padded = playable_wav(str(short))
+    assert padded != str(short)
+    with wave.open(padded, "rb") as w:
+        assert w.getnframes() >= int(44100 * MIN_SOUND_SECONDS) - 1
+        assert w.readframes(800) == b"\x10\x00" * 2 * 800    # the sound itself is unchanged
+    long = tmp_path / "startup.wav"
+    with wave.open(str(long), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000)
+        w.writeframes(bytes(2 * 8000))
+    assert playable_wav(str(long)) == str(long)
+    junk = tmp_path / "bad.wav"
+    junk.write_bytes(b"not a wav")
+    assert playable_wav(str(junk)) == str(junk)
