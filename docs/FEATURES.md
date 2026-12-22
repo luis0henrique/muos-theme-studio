@@ -176,6 +176,8 @@ Each dialog is one undo step.
 - Reload Files from Disk (Ctrl+Alt+R, also on window activation).
 - Canvas selection marks every related property (▸), separate from the colour marker (◆).
 - Colour Editor deselection (click again, empty area, Esc, Clear).
+- Scheme Editor rows show plain values; the editor and ⋯ button appear on the row under the mouse and the row being
+  edited (Enter saves, Esc restores), so long categories and searches open much faster.
 - Compact property names (display only); default rows left blank; synced Write to selectors.
 - Catalogue samples and catalogue assets sorted in natural alphabetical order.
 - 2606 grid label check (size 0 hides the label), header title off by default as on the device.

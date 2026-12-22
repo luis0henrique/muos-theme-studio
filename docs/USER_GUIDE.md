@@ -206,9 +206,16 @@ wider or narrower (double-click a divider to fit it); widths are remembered, and
   disabled…) and then ordered: general settings, position and alignment, size, colours (each opacity directly
   after its colour), borders/radius/spacing, shadow. This changes only the display; the files keep their order.
 - **Search** matches readable names, INI keys (`HELP_RADIUS`, `help.help_radius`) and descriptions.
-- **Columns.** Property names take the spare width (long names are shortened with “…” and shown in full in the
-  tooltip); Value and Defined in are sized for their content. Drag the column edges to resize them; your widths
-  are kept. The **⋯** button still offers overrides, reset, “open in the INI editor” and copy key name.
+- **Editing.** Rows show plain values. Point at a row and its field, slider, list or colour control appears with
+  the **⋯** button, ready to use. Clicking anywhere on the row (or Enter / F2 on the selected row) starts editing:
+  numbers are selected so you can type over them, and lists open at once. Enter or moving to another row saves,
+  Esc puts back the value the row had, and the up and down keys move between rows. One edit is one undo step.
+- **Columns.** Drag any divider to resize a column (double-click it to fit the contents); your widths are kept, and
+  right-clicking the header offers *Fit Columns to Contents* and *Reset Column Widths*. Until you change them, the
+  columns follow the panel's width. The field of a row stays inside the Value column, so the file in *Defined in*
+  can always be read; widen Value for longer sliders and lists.
+- **Description.** Rest the mouse on a property name for a second to see its full key, description, range and source.
+- **⋯** offers overrides, reset, “open in the INI editor” and copy key name.
 - **Compact names** (*View → Compact Property Names*, on by default) drop the word shared by a whole category
   (“Help”) and shorten common words (Background → BG, Progress → Prog, Padding → Pad, Alignment → Align…). Only
   the display changes; the tooltip and the files keep the full key.
