@@ -324,3 +324,15 @@ def test_exact_centre_gets_strong_guides(tmp_path, qtbot):
     c._mark_centred(QRectF(W / 2 - 49, H / 2 - 20, 100, 40))
     assert c._snap_lines == [("hc", H / 2)]
     c.grab()      # paints the lines without errors
+
+
+def test_sound_button_shows_mute_state(qtbot):
+    from mustard_studio.ui.main_window import MainWindow
+    w = MainWindow()
+    qtbot.addWidget(w)
+    assert w.btn_sounds.defaultAction() is w.a_sounds
+    w.a_sounds.trigger()                  # mute
+    assert not w.a_sounds.isChecked() and w.a_sounds.iconText() == "Muted"
+    assert w.canvas.sounds.enabled is False
+    w.a_sounds.trigger()                  # on again
+    assert w.a_sounds.iconText() == "Sounds on" and w.canvas.sounds.enabled
