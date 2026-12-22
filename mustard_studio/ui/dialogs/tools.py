@@ -238,27 +238,18 @@ class ResourceInspectorDialog(QDialog):
 
 
 class SoundPlayer:
-    """Plays .wav files through QtMultimedia when available."""
+    """Plays a .wav file from the explorer: stops the previous one, starts at once (see media.EffectPool)."""
 
     def __init__(self):
-        try:
-            from PySide6.QtMultimedia import QSoundEffect
-            self._cls = QSoundEffect
-        except Exception:  # noqa: BLE001
-            self._cls = None
-        self._effect = None
+        from ..media import EffectPool
+        self._pool = EffectPool()
 
     @property
     def available(self) -> bool:
-        return self._cls is not None
+        return self._pool.available
 
     def play(self, path: str) -> bool:
-        if not self._cls:
-            return False
-        self._effect = self._cls()
-        self._effect.setSource(QUrl.fromLocalFile(path))
-        self._effect.play()
-        return True
+        return self._pool.play(path, exclusive=True)
 
 
 class MuxzipDialog(QDialog):
