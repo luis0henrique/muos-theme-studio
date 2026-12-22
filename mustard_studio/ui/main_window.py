@@ -929,10 +929,15 @@ class MainWindow(QMainWindow):
         on = a.isChecked()
         from .icons import ICON_DIR
         off = "volume-off" if (ICON_DIR / "volume-off.svg").exists() else "volume"   # older icon sets
-        a.setIcon(icon("volume") if on else icon(off, tone="warning"))
+        ic = icon("volume") if on else icon(off)
+        a.setIcon(ic)
         a.setIconText("Sounds on" if on else "Muted")
         a.setToolTip(("Navigation sounds are on: the theme's sound/*.wav files play in Preview mode. Click to mute."
                       if on else "Navigation sounds are muted. Click to hear the theme's sounds in Preview mode."))
+        b = getattr(self, "btn_sounds", None)
+        if b is not None:
+            b.setIcon(ic)
+            b.setToolTip(a.toolTip())
 
     def _update_undo_actions(self) -> None:
         try:
@@ -1001,16 +1006,20 @@ class MainWindow(QMainWindow):
         tool(self.a_actual)
         sep()
         # navigation sounds: the button shows the current state (speaker / crossed-out speaker)
-        self.btn_sounds = tool(self.a_sounds)
-        self.btn_sounds.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        # a plain button (not a checked toggle): only its icon changes, speaker or crossed-out speaker
+        self.btn_sounds = QToolButton()
+        self.btn_sounds.setAutoRaise(True)
+        self.btn_sounds.setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.btn_sounds.setObjectName("sound_toggle")
+        self.btn_sounds.clicked.connect(self.a_sounds.trigger)
+        h.addWidget(self.btn_sounds)
         h.addStretch(1)
         self.res_chip = ChipLabel("")
         self.res_chip.setObjectName("res_chip")
         h.addWidget(self.res_chip)
         b = tool(self.a_compare_res)
         b.setToolTip("Compare two resolutions side by side")
-        self.canvas_header.text_buttons = [self.btn_edit, self.btn_preview, self.btn_sounds]
+        self.canvas_header.text_buttons = [self.btn_edit, self.btn_preview]
         self.canvas_header.optional = [self.zoom_label]
         self.canvas_header.elastic = [self.res_chip]
         self._apply_icons()
@@ -1040,6 +1049,8 @@ class MainWindow(QMainWindow):
         c.selectionChanged.connect(self._sel_changed)
         c.previewChanged.connect(self._preview_changed)
         c.contentChanged.connect(lambda ev: self._fill_languages() if ev.kind != "content" else None)
+        c.contentChanged.connect(lambda _ev: self.canvas.sounds.set_project(self.ctl.project, force=True))
+        c.projectChanged.connect(lambda *_a: self.canvas.sounds.set_project(self.ctl.project, force=True))
         self.videos = VideoFrames(self)
         self.videos.ready.connect(self.canvas.schedule_render)
         c.render_options.video_frame = lambda ref: self.videos.frame(c.project, ref) if c.project else None
@@ -1864,11 +1875,9 @@ class MainWindow(QMainWindow):
                 self.ctl.apply_files(changes, f"Batch rename {len(m)} file(s)")
 
     def _play(self, rel: str) -> None:
-        p = self.ctl.project.disk_path(rel)
-        if p is None:
-            tmp = app_cache_dir() / "play.wav"
-            tmp.write_bytes(self.ctl.project.read_bytes(rel))
-            p = tmp
+        # a file named by its content: a shared temporary name made QtMultimedia replay the previous sound
+        from .media import local_file
+        p = local_file(self.ctl.project, rel)
         if not self.sound.play(str(p)):
             QMessageBox.information(self, "Sound", "Audio playback is unavailable (QtMultimedia missing).")
 
