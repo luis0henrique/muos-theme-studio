@@ -254,10 +254,27 @@ def resize_image(img, box: tuple[int, int], policy: str = "scale", interpolation
         left, top = (nw - tw) // 2, (nh - th) // 2
         img = img.crop((left, top, left + tw, top + th))
     elif policy == "fit":
-        canvas = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
-        canvas.paste(img, ((tw - nw) // 2, (th - nh) // 2), img)
-        img = canvas
+        img = resize_canvas(img, (tw, th))
     return img
+
+
+ANCHORS = {"top-left": "Top Left", "top": "Top", "top-right": "Top Right",
+           "left": "Left", "center": "Center", "right": "Right",
+           "bottom-left": "Bottom Left", "bottom": "Bottom", "bottom-right": "Bottom Right"}
+
+
+def resize_canvas(img, size: tuple[int, int], anchor: str = "center", offset: tuple[int, int] = (0, 0)):
+    """Pad (transparent) or crop an RGBA image to size without touching its pixels.
+
+    The anchor is the side or corner that keeps its place; offset moves the image right and down from there.
+    """
+    from PIL import Image
+    (w, h), (iw, ih) = size, img.size
+    x = 0 if "left" in anchor else w - iw if "right" in anchor else (w - iw) // 2
+    y = 0 if "top" in anchor else h - ih if "bottom" in anchor else (h - ih) // 2
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out.paste(img, (x + offset[0], y + offset[1]))      # no mask: a mask would thin semi-transparent edges
+    return out
 
 
 def convert_image(data: bytes, target_ext: str, size: tuple[int, int] | None = None, keep_aspect: bool = True,
@@ -303,44 +320,49 @@ def image_meta(data: bytes, name: str) -> dict:
     return meta
 
 
-def transform_image(data: bytes, op: str, **kw) -> bytes:
-    """Simple image operations for the asset tools (returns PNG unless keep_format)."""
+# Raster formats Image Tools can write back.  BMP and JPEG hold no transparency: it becomes black.
+EDITABLE_FORMATS = {"png": "PNG", "jpg": "JPEG", "jpeg": "JPEG", "bmp": "BMP", "gif": "GIF", "webp": "WEBP"}
+OPAQUE_FORMATS = {"jpg", "jpeg", "bmp"}
+
+
+def edit_image(img, op: str, **kw):
+    """One Image Tools operation on an RGBA Pillow image; returns a new image."""
     from PIL import Image, ImageOps
-    img = Image.open(io.BytesIO(data))
-    img.load()
-    fmt = (img.format or "PNG").upper()
-    img = img.convert("RGBA")
     if op == "flip_h":
-        img = ImageOps.mirror(img)
-    elif op == "flip_v":
-        img = ImageOps.flip(img)
-    elif op == "rotate":
-        img = img.rotate(-int(kw.get("angle", 90)), expand=True)
-    elif op == "resize":
-        # uniform scale only: the requested box is fitted, never stretched
-        img = resize_image(img, (int(kw["width"]), int(kw["height"])), "scale", kw.get("interpolation", "bicubic"))
-    elif op == "fit_canvas":
-        img = resize_image(img, (int(kw["width"]), int(kw["height"])), kw.get("policy", "fit"),
-                           kw.get("interpolation", "bicubic"))
-    elif op == "crop":
-        img = img.crop((int(kw["x"]), int(kw["y"]), int(kw["x"]) + int(kw["width"]),
-                        int(kw["y"]) + int(kw["height"])))
-    elif op == "opacity":
-        a = img.getchannel("A").point(lambda v: int(v * float(kw.get("factor", 1.0))))
-        img.putalpha(a)
-    elif op == "canvas":
-        # centre the image on a canvas of the given size
-        w, h = int(kw["width"]), int(kw["height"])
-        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        out.paste(img, ((w - img.width) // 2, (h - img.height) // 2), img)
-        img = out
+        return ImageOps.mirror(img)
+    if op == "flip_v":
+        return ImageOps.flip(img)
+    if op == "rotate":
+        return img.transpose({90: Image.ROTATE_270, 180: Image.ROTATE_180, 270: Image.ROTATE_90}[kw["angle"]])
+    if op == "scale":
+        return img.resize((kw["width"], kw["height"]), _resample(kw.get("interpolation", "bicubic")))
+    if op == "canvas":
+        return resize_canvas(img, (kw["width"], kw["height"]), kw.get("anchor", "center"), kw.get("offset", (0, 0)))
+    if op == "fit_canvas":
+        return resize_image(img, (kw["width"], kw["height"]), "fit", kw.get("interpolation", "bicubic"))
+    if op == "opacity":
+        out = img.copy()
+        out.putalpha(img.getchannel("A").point(lambda v: round(v * kw["percent"] / 100)))
+        return out
+    raise ValueError(f"Unknown image operation: {op}")
+
+
+def flatten_image(img):
+    """What an RGBA image looks like in a format without transparency."""
+    from PIL import Image
+    return Image.alpha_composite(Image.new("RGBA", img.size, (0, 0, 0, 255)), img)
+
+
+def encode_image(img, ext: str) -> bytes:
+    """An edited RGBA image in the format its file name promises."""
+    fmt = EDITABLE_FORMATS[ext.lower()]
     buf = io.BytesIO()
-    if fmt == "BMP":
-        img.convert("RGB").save(buf, "BMP")
-    elif fmt in ("JPEG", "JPG"):
-        img.convert("RGB").save(buf, "JPEG", quality=92)
+    if ext.lower() in OPAQUE_FORMATS:
+        flatten_image(img).convert("RGB").save(buf, fmt, **({"quality": 92} if fmt == "JPEG" else {}))
+    elif fmt == "WEBP":
+        img.save(buf, fmt, lossless=True)
     else:
-        img.save(buf, "PNG", optimize=True)
+        img.save(buf, fmt, optimize=True)
     return buf.getvalue()
 
 

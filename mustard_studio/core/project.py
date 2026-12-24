@@ -238,6 +238,12 @@ class ThemeProject:
             return self.overlay[rel] is not None
         return (self.root / rel).is_file()
 
+    def _on_disk(self, rel: str) -> bool:
+        """Is there a file with exactly this name? Windows and macOS also answer yes for "Icon.png" when asked for
+        "icon.png", which made a rename that only changes capital letters look like deleting the file."""
+        p = self.root / rel
+        return p.is_file() and (sys.platform not in ("win32", "darwin") or p.name in os.listdir(p.parent))
+
     def find_nocase(self, rel: str) -> str | None:
         """Case-insensitive lookup, like the frontend's file_exist_nocase().
 
@@ -302,7 +308,7 @@ class ThemeProject:
         self._ini.pop(rel, None)
         self._ini_dirty.discard(rel)
         disk = self.root / rel
-        if disk.is_file() and disk.read_bytes() == data:
+        if self._on_disk(rel) and disk.read_bytes() == data:
             self.overlay.pop(rel, None)
         else:
             self.overlay[rel] = bytes(data)
@@ -316,7 +322,7 @@ class ThemeProject:
         rel = _norm(rel)
         self._ini.pop(rel, None)
         self._ini_dirty.discard(rel)
-        if (self.root / rel).is_file():
+        if self._on_disk(rel):
             self.overlay[rel] = None
         else:
             self.overlay.pop(rel, None)
@@ -363,7 +369,7 @@ class ThemeProject:
 
     def snapshot(self, rel: str) -> bytes | None:
         rel = _norm(rel)
-        return self.read_bytes(rel) if self.exists(rel) else None
+        return self.read_bytes(rel) if self.exists(rel) and (rel in self.overlay or self._on_disk(rel)) else None
 
     # ------------------------------------------------------------------ INI API
     def get_ini(self, rel: str) -> IniDocument | None:
@@ -390,7 +396,7 @@ class ThemeProject:
         doc = self._ini[rel]
         data = doc.to_bytes()
         disk = self.root / rel
-        if disk.is_file() and disk.read_bytes() == data:
+        if self._on_disk(rel) and disk.read_bytes() == data:
             self.overlay.pop(rel, None)
             self._ini_dirty.discard(rel)
         else:

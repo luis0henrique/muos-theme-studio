@@ -230,12 +230,13 @@ class AssetLibrary(QWidget):
         if it:
             rel = it.data(Qt.UserRole)
             sel = [i.data(Qt.UserRole) for i in self.list.selectedItems()] or [rel]
-            m.addAction(icon(icons.IMAGE_TOOLS), "Image tools / properties…", lambda: self.toolsRequested.emit(rel))
+            tools = m.addAction(icon(icons.IMAGE_TOOLS), "Image Tools…", lambda: self.toolsRequested.emit(rel))
+            tools.setEnabled(rel.rsplit(".", 1)[-1].lower() in IMAGE_EXTS)
             m.addAction(icon(icons.REPLACE), "Replace with file…", lambda: self.replaceRequested.emit(rel))
-            m.addAction(icon(icons.RENAME), "Rename…", lambda: self.renameRequested.emit(rel))
-            m.addAction(icon(icons.DUPLICATE), "Duplicate", lambda: self.duplicateRequested.emit(rel))
-            m.addAction(icon(icons.LOCATE), "Locate in project explorer", lambda: self.locateRequested.emit(rel))
-            m.addAction(icon(icons.OPEN), "Open as text", lambda: self.openFile.emit(rel))
+            m.addAction("Rename…", lambda: self.renameRequested.emit(rel))
+            m.addAction("Duplicate", lambda: self.duplicateRequested.emit(rel))
+            m.addAction("Locate in project explorer", lambda: self.locateRequested.emit(rel))
+            m.addAction("Open as text", lambda: self.openFile.emit(rel))
             m.addSeparator()
             m.addAction(icon(icons.DELETE), f"Delete {len(sel)}…", lambda: self.deleteRequested.emit(sel))
             m.addSeparator()
