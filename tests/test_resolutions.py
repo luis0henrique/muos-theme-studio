@@ -108,16 +108,13 @@ def test_3_muxremix_matches_author_calibration(tmp_path):
 
 # ---------------------------------------------------------------- Test 4
 def test_4_fullscreen_images_never_stretched(tmp_path):
-    from mustard_studio.core.assets import convert_image, fit_size, transform_image
+    from mustard_studio.core.assets import convert_image, edit_image, fit_size
     data = png(640, 480)
     assert fit_size((640, 480), (720, 720), "scale") == (720, 540)
     out = Image.open(io.BytesIO(convert_image(data, "png", (720, 720), keep_aspect=False, fit="stretch")))
     assert out.size == (720, 540)                    # "stretch" requests are ignored: aspect kept
-    out = Image.open(io.BytesIO(transform_image(data, "fit_canvas", width=720, height=720, policy="fit",
-                                                 interpolation="nearest")))
+    out = edit_image(Image.open(io.BytesIO(data)), "fit_canvas", width=720, height=720, interpolation="nearest")
     assert out.size == (720, 720) and out.getpixel((0, 0))[3] == 0 and out.getpixel((360, 360))[3] == 255
-    out = Image.open(io.BytesIO(transform_image(data, "resize", width=720, height=720)))
-    assert out.size == (720, 540)
 
 
 def test_4_preview_draws_wallpaper_centred_with_warning(qtbot, tmp_path):

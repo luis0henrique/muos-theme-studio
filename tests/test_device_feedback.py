@@ -162,7 +162,7 @@ def test_object_and_colour_selection_are_marked_separately(qtbot, win, tmp_path)
     assert ("grid", "CELL_WIDTH") in keys and ("font", "FONT_PANEL_SIZE") in keys and ("glyph", "GRID") in keys
     assert sch.panel.object_keys == keys
     assert sch.sections.currentItem().data(0x0100) == "grid"            # jumped to the category with the keys
-    row = sch.panel._rows[("grid", "CELL_WIDTH")][0]
+    row = sch.panel._rows[("grid", "CELL_WIDTH")]
     assert row.text(0).startswith("▸ ")
     assert "▸" in sch.sections.currentItem().text()
     # the colour selection is independent: both markers can show, and clearing one keeps the other
@@ -174,7 +174,7 @@ def test_object_and_colour_selection_are_marked_separately(qtbot, win, tmp_path)
     win.ctl.select(None)
     assert not sch.panel.object_keys
     # a 2612-only key is tagged and dimmed for this 2606 theme
-    row = sch.panel._rows[("grid", "CELL_LABEL_LONG_MODE")][0]
+    row = sch.panel._rows[("grid", "CELL_LABEL_LONG_MODE")]
     assert row.text(0).endswith("2612") and row.font(0).italic()
 
 

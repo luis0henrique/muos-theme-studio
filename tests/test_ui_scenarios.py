@@ -258,7 +258,7 @@ def test_scenario_features_panel_lists_groups_and_marks(qtbot, tmp_path):
     assert not tree.topLevelItem(1).isExpanded()
     assert QSettings().value("features/open/Layout", True, type=bool) is False
     # scheme rows: set values bold, defaults plain, problems marked ⚠ (no circle markers)
-    item = w.scheme.panel._rows.get(("header", "HEADER_TEXT"), (None,))[0]
+    item = w.scheme.panel._rows.get(("header", "HEADER_TEXT"))
     if item is not None:
         assert item.text(0)[0] not in "●○"
 
@@ -331,12 +331,11 @@ def test_scenario_inspector_keeps_scroll_after_edit(qtbot, tmp_path):
     w.ctl.select(el)
     props = w.inspector.props
     bar = props.verticalScrollBar()
-    assert bar.maximum() > 0
+    qtbot.waitUntil(lambda: bar.maximum() > 0)
     bar.setValue(bar.maximum())
     pos = bar.value()
-    (sec, key), (_item, editor, _src) = list(props._rows.items())[-1]
-    props._edited(sec, key, "1" if editor.value() != "1" else "2") if hasattr(editor, "value") else \
-        props._edited(sec, key, "1")
+    sec, key = list(props._rows)[-1]
+    props._edited(sec, key, "2" if w.ctl.resolver.effective(w.ctl.module)[(sec, key)].raw == "1" else "1")
     _render(qtbot, w)
     assert w.ctl.selected is not None and w.ctl.selected is not el     # re-rendered element, same id
     assert bar.value() == min(pos, bar.maximum()) and bar.value() > 0, (bar.value(), pos, bar.maximum())

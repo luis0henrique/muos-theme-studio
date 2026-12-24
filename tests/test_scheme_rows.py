@@ -37,13 +37,13 @@ def raw(sch, ident):
 
 
 def texts(sch, ident):
-    item = sch.panel._rows[ident][0]
+    item = sch.panel._rows[ident]
     return item.text(1), item.text(2)
 
 
 def centre(sch, ident, column=0):
     p = sch.panel
-    rect = p.visualItemRect(p._rows[ident][0])
+    rect = p.visualItemRect(p._rows[ident])
     return QPoint(p.header().sectionViewportPosition(column) + 20, rect.center().y())
 
 
@@ -58,7 +58,7 @@ def test_rows_are_plain_text_at_rest(sch):
     assert p._active is None and p._hover is None
     assert texts(sch, X) == (raw(sch, X), "muxlaunch.ini")
     assert texts(sch, ALIGN)[0] == "Centre"                              # the label, not "1 - Centre"
-    assert not p._rows[COLOUR][0].icon(1).isNull()                       # colour square beside the code
+    assert not p._rows[COLOUR].icon(1).isNull()                       # colour square beside the code
     assert texts(sch, DEFAULT_PAD)[1] == ""                              # defaults stay blank
     assert not [w for w in p.viewport().findChildren(QWidget)]           # no editor per row
 
@@ -151,9 +151,9 @@ def test_invalid_colour_stays_open(sch):
 def test_keyboard_only(sch):
     p = sch.panel
     p.setFocus()
-    p.setCurrentItem(p._rows[X][0])
+    p.setCurrentItem(p._rows[X])
     QTest.keyClick(p, Qt.Key_Down)
-    assert p.currentItem() is p._rows[Y][0] and p._active is None        # arrows only move
+    assert p.currentItem() is p._rows[Y] and p._active is None        # arrows only move
     QTest.keyClick(p, Qt.Key_Return)
     assert p._active.ident == Y
 
@@ -163,7 +163,7 @@ def test_editor_follows_scrolling_and_columns(qtbot, sch):
     p.verticalScrollBar().setValue(0)
     p.open_editor(X)
     p.verticalScrollBar().setValue(3)
-    row = p.visualItemRect(p._rows[X][0])
+    row = p.visualItemRect(p._rows[X])
     assert p._active.y() == row.y()
     p.setColumnWidth(1, 140)
     assert p._active.x() == p.header().sectionViewportPosition(1)
@@ -193,7 +193,7 @@ def test_tooltip_only_on_names_and_after_a_rest(qtbot, sch, monkeypatch):
         qtbot.wait(200)
     ed = p._hover
     assert not shown and not any(w.toolTip() for w in (ed, *ed.findChildren(QWidget)))
-    assert not p._rows[X][0].toolTip(1) and not p._rows[X][0].toolTip(2)
+    assert not p._rows[X].toolTip(1) and not p._rows[X].toolTip(2)
     QTest.mouseMove(p.viewport(), centre(sch, X))
     qtbot.wait(40)
     assert not shown                                                     # not while the mouse is passing
@@ -207,6 +207,7 @@ def test_columns_resize_freely_and_are_remembered(qtbot, sch, monkeypatch):
     sch.resize(700, 720)
     assert sum(hdr.sectionSize(c) for c in range(3)) == p.viewport().width()
     monkeypatch.setattr(hdr, "underMouse", lambda: True)
+    monkeypatch.setattr(QApplication, "mouseButtons", staticmethod(lambda: Qt.LeftButton))
     for column, width in ((0, 230), (1, 90)):
         hdr.resizeSection(column, width)
     monkeypatch.undo()

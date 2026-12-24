@@ -79,16 +79,16 @@ def test_a_scheme_editor_names_tooltips_and_saving(qtbot, win, tmp_path):
     idle(qtbot, win)
     sch = win.scheme
     sch.reveal(("help", "HELP_RADIUS"))
-    item = sch.panel._rows[("help", "HELP_RADIUS")][0]
+    item = sch.panel._rows[("help", "HELP_RADIUS")]
     # compact readable name: the section word is not repeated ("Radius" in [help]); set values are bold
     assert item.text(0) == "Radius" and item.font(0).bold() == (not sch.panel._status.get(("help", "HELP_RADIUS")) and
                                                                not win.ctl.resolver.effective(win.ctl.module)[
                                                                    ("help", "HELP_RADIUS")].is_default)
     win._toggle_compact(False)
-    item = sch.panel._rows[("help", "HELP_RADIUS")][0]
+    item = sch.panel._rows[("help", "HELP_RADIUS")]
     assert item.text(0) == "Help Radius"
     win._toggle_compact(True)
-    item = sch.panel._rows[("help", "HELP_RADIUS")][0]
+    item = sch.panel._rows[("help", "HELP_RADIUS")]
     assert "help.HELP_RADIUS" in item.toolTip(0) and "Defined in" in item.toolTip(0)
     sch.panel.open_editor(("help", "HELP_RADIUS")).spin.setValue(22)
     doc = win.ctl.project.get_ini("scheme/default.ini")
