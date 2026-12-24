@@ -1,10 +1,10 @@
 """Graphical scheme editor: every documented key, grouped by section, with
-effective values, provenance and a selectable write target."""
+effective values and provenance. Edits go where the toolbar's Write to says."""
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QSizePolicy, QSplitter, QVBoxLayout, QWidget)
 
 from ..core.scheme_schema import GROUP_LABELS
@@ -23,17 +23,6 @@ class SchemeEditor(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
         lay.setSpacing(4)
-        # Two compact rows instead of one long one, so the dock can be made narrow.
-        row0 = QHBoxLayout()
-        row0.setSpacing(6)
-        row0.addWidget(QLabel("Write to"))
-        self.target = QComboBox()
-        self.target.setToolTip("Which scheme file receives edits made here and on the canvas. The same setting as "
-                               "Write to in the preview toolbar; here you can also pick one file.")
-        self.target.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.target.setMinimumContentsLength(10)
-        self.target.activated.connect(self._target_changed)
-        row0.addWidget(self.target, 1)
         row1 = QHBoxLayout()
         row1.setSpacing(6)
         self.search = QLineEdit()
@@ -51,7 +40,6 @@ class SchemeEditor(QWidget):
         self.only_set.setToolTip("Show only values the theme sets (hide built-in defaults)")
         self.only_set.toggled.connect(self._filter)
         row1.addWidget(self.only_set)
-        lay.addLayout(row0)
         lay.addLayout(row1)
         self.layers_label = QLabel("")
         self.layers_label.setWordWrap(True)
@@ -99,48 +87,8 @@ class SchemeEditor(QWidget):
             self.split.setSizes([self.sections.sizeHint().width(), max(1, self.split.width())])
         if self.sections.count():
             self.sections.setCurrentRow(0)
-        self._refresh_targets()
-
-    def _refresh_targets(self) -> None:
-        self.target.blockSignals(True)
-        self.target.clear()
-        r = self.ctl.resolver
-        self.target.addItem("Where each value is defined (smart)", ("policy", "source"))
-        self.target.addItem("This screen's file", ("policy", "module"))
-        self.target.addItem("default.ini (all screens, this resolution)", ("policy", "default"))
-        self.target.addItem("global.ini (whole theme)", ("policy", "global"))
-        if r is not None and (r.uses_json() or any(f.lower().endswith("theme.json")
-                                                   for f in self.ctl.project.list_files())):
-            self.target.addItem("theme.json, this screen's section", ("policy", "json-screen"))
-            self.target.addItem("theme.json (all screens, this resolution)", ("policy", "json"))
-            if len(r.all_theme_json()) > 1:
-                self.target.addItem("Every theme.json (all resolutions)", ("policy", "json-all"))
-        if r is not None and r.alternative and r.view.find(f"alternate/{r.alternative}.json"):
-            self.target.addItem(f"Alternative '{r.alternative}' (.json)", ("policy", "alt-json"))
-        if r is not None:
-            files = [f for f in self.ctl.project.list_files()
-                     if (f.lower().endswith(".ini") and ("scheme/" in f.lower() or f.lower().startswith("alternate/")))
-                     or f.lower().endswith("theme.json")
-                     or (f.lower().startswith("alternate/") and f.lower().endswith(".json")
-                         and not f.lower().endswith(("_bootlogo.json", "_reboot.json", "_shutdown.json")))]
-            for f in files:
-                self.target.addItem(f"File: {f}", ("file", f))
-        # restore selection
-        want = ("file", self.panel.explicit_target) if self.panel.explicit_target else ("policy", self.ctl.policy.target)
-        for i in range(self.target.count()):
-            if self.target.itemData(i) == want:
-                self.target.setCurrentIndex(i)
-        self.target.blockSignals(False)
-
-    def _target_changed(self, _i: int) -> None:
-        kind, val = self.target.currentData()
-        self.ctl.policy.scope = ""            # an Advanced choice replaces the Simple "Changes apply to"
-        if kind == "policy":
-            self.ctl.policy.target = val
-            self.panel.explicit_target = None
         else:
-            self.panel.explicit_target = val
-        self.ctl.message.emit(f"Edits will be written to: {self.target.currentText()}")
+            self.panel.set_keys([])          # project closed: its rows must not stay behind
 
     def _section_changed(self, cur, _prev) -> None:
         if cur is None:
@@ -182,11 +130,6 @@ class SchemeEditor(QWidget):
             self._load_section()
         else:
             self.panel.refresh_values()
-        if self.target.count() and self.ctl.project and self.target.count() - 4 != sum(
-                1 for f in self.ctl.project.list_files() if f.lower().endswith(".ini")
-                and ("scheme/" in f.lower() or f.lower().startswith("alternate/"))):
-            self._refresh_targets()
-
 
     # --------------------------------------------------- colour editor and canvas links
     def highlight(self, idents: set) -> None:
