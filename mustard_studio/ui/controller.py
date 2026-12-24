@@ -19,6 +19,7 @@ from .undo import run_and_record
 class EditPolicy:
     """Where visual edits are written. See ThemeResolver.edit_target()."""
     target: str = "source"     # source | module | default | global | json | json-screen | json-all | alt-json
+    file: str = ""             # write everything to this one file (Advanced); wins over target
     scope: str = ""            # Simple workspace "Changes apply to" (core.layout_switch.SCOPES); wins when set
 
 
@@ -93,6 +94,7 @@ class ProjectController(QObject):
         self.undo.clear()
         self.selected = None
         self._resolver = None
+        self.policy.file = ""
         self.alternative = None
         self.forced_resolution = None
         self.nav = Navigator(self.nav.scenario, self.nav.sample_folders)
@@ -245,10 +247,19 @@ class ProjectController(QObject):
         cells = [e for e in self.elements if e.kind == "cell"]
         if nav.overlay and nav.overlay.kind == "keyboard":
             from ..preview.screens import keyboard_move
-            nav.overlay.selected = keyboard_move(nav.overlay.selected, dx, dy)
+            nav.overlay.selected = keyboard_move(nav.overlay.selected, dx, dy, nav.overlay.layout)
             return
         item = nav.focused_item()
         if dx and not nav.overlay and item is not None and item.kind == "section" and nav.page(dx):
+            return
+        if item is not None and not nav.overlay and item.kind == "roller":
+            if dy:
+                item.step(dy)
+            else:
+                nav.move(dx)
+            return
+        if dx and item is not None and not nav.overlay and item.value_row:
+            item.step(dx)
             return
         if nav.overlay or not cells and self.menu_style is None:
             nav.move(dy or dx * (1 if nav.overlay else max(1, sum(1 for e in self.elements if e.kind == "item"))))
@@ -288,6 +299,8 @@ class ProjectController(QObject):
         if policy is None and self.policy.scope:
             from ..core.layout_switch import scope_policy
             policy = scope_policy(self.resolver, self.policy.scope)
+        elif policy is None and self.policy.file:
+            return self.policy.file
         return self.resolver.edit_target(self.module, section, key, policy or self.policy.target)
 
     def set_scope(self, scope: str) -> None:
