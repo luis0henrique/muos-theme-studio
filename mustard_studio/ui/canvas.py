@@ -671,9 +671,19 @@ class PreviewCanvas(QWidget):
     def _preview_click(self, pos: QPointF) -> None:
         el = self.element_at(pos)
         nav = self.ctl.nav
+        if nav.overlay and nav.overlay.kind == "keyboard":      # click a key to type it
+            pt = self.to_theme(pos)
+            hit = next((i for i, r in enumerate(nav.overlay.key_rects) if r.contains(pt)), None)
+            if hit is not None:
+                nav.overlay.selected = hit
+                self._preview_key(Qt.Key_Return)
+            return
         if el is None:
             return
-        if el.kind == "cell" or el.kind == "item":
+        if el.kind == "roller":
+            nav.index = int(el.id.rsplit(".", 1)[1])
+            self.ctl.previewChanged.emit()
+        elif el.kind == "cell" or el.kind == "item":
             items = nav.screen.items
             if el.kind == "item":
                 idx = int(el.id.rsplit(".", 1)[1])
@@ -731,16 +741,30 @@ class PreviewCanvas(QWidget):
             return
         steps = {Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1), Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0)}
 
+        def value():
+            item = nav.focused_item()
+            return item.value if item is not None and item.value_row else None
+
         def state():
             ov = nav.overlay
+            item = nav.focused_item()
             return (len(nav.stack), nav.index, getattr(nav.screen, "section", None),
-                    ov.kind if ov else None, getattr(ov, "selected", None) if ov else None)
+                    ov.kind if ov else None, getattr(ov, "selected", None) if ov else None,
+                    item.value if item is not None else None)
+        old_value = value()
         before = state()
         keyboard = bool(nav.overlay and nav.overlay.kind == "keyboard")
         sound = ""
-        if key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_A):
+        if keyboard and key in (Qt.Key_Backspace, Qt.Key_B, Qt.Key_Space, Qt.Key_Y):
+            nav.backspace() if key in (Qt.Key_Backspace, Qt.Key_B) else nav.type_text(" ")
+            sound = "keypress"
+        elif keyboard and key in (Qt.Key_Escape, Qt.Key_X):
+            nav.back()
+            sound = "back"
+        elif key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_A):
             nav.activate()
-            sound = "keypress" if keyboard else "confirm"
+            sound = "keypress" if keyboard else "option" if value() != old_value and before[0] == len(nav.stack) \
+                else "confirm"
         elif key in (Qt.Key_Escape, Qt.Key_Backspace, Qt.Key_B):
             help_open = bool(nav.overlay and nav.overlay.kind == "help")
             if nav.back():
@@ -751,7 +775,8 @@ class PreviewCanvas(QWidget):
         elif key in steps:
             self.ctl.move_focus(*steps[key])
             if state() != before:
-                sound = "option" if before[2] != state()[2] else "navigate"
+                sound = "option" if before[2] != state()[2] or value() != old_value and before[1] == nav.index \
+                    else "navigate"
         else:
             return
         if sound:
