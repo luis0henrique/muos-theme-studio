@@ -3,11 +3,11 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QHeaderView, QLabel, QPushButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..core.validation import Issue, ValidationReport, apply_fix, validate
-from . import theme_colours as tc
+from . import ask, theme_colours as tc
 from .controller import ProjectController
 
 COLOURS = {"error": "error", "warning": "warning", "info": "info"}     # theme colour tokens
@@ -125,8 +125,8 @@ class ValidationPanel(QWidget):
         if not changes:
             return
         desc = "\n".join(f"• {'delete' if v is None else 'write'} {k}" for k, v in list(changes.items())[:15])
-        if QMessageBox.question(self, "Apply fix", f"{iss.fix_label}\n\nThe following changes will be made "
-                                                   f"(undoable):\n{desc}") != QMessageBox.Yes:
+        if not ask.confirm(self, "Apply fix", f"{iss.fix_label}\n\nThe following changes will be made "
+                           f"(undoable):\n{desc}", "Apply"):
             return
         self.ctl.apply_files(changes, iss.fix_label or "Validation fix")
         self.run()

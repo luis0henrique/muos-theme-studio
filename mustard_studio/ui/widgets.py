@@ -76,37 +76,6 @@ class BadgeDelegate(QStyledItemDelegate):
         p.restore()
 
 
-class ChipLabel(QLabel):
-    """Pill-shaped status label (styled by QSS) that elides its text when space is short."""
-
-    def __init__(self, text: str = "", parent=None):
-        super().__init__(parent)
-        self._full = ""
-        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
-        self.set_full_text(text)
-
-    def set_full_text(self, text: str) -> None:
-        self._full = text or ""
-        self._elide()
-        self.updateGeometry()
-
-    def sizeHint(self) -> QSize:  # noqa: N802
-        fm = self.fontMetrics()
-        return QSize(fm.horizontalAdvance(self._full) + 22, super().sizeHint().height())
-
-    def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(40, super().minimumSizeHint().height())
-
-    def resizeEvent(self, e) -> None:  # noqa: N802
-        super().resizeEvent(e)
-        self._elide()
-
-    def _elide(self) -> None:
-        avail = max(10, self.width() - 20)
-        super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, avail))
-        self.setVisible(bool(self._full))
-
-
 class AdaptiveBar(QWidget):
     """A row of controls that drops button text (keeping icons) when space runs short.
 
@@ -118,7 +87,7 @@ class AdaptiveBar(QWidget):
         super().__init__(parent)
         self.text_buttons: list = []       # QToolButtons that can become icon-only
         self.optional: list = []           # widgets hidden when compact
-        self.elastic: list = []            # widgets that shrink on their own (e.g. ChipLabel)
+        self.elastic: list = []            # widgets that shrink on their own
         self._compact = False
         self._full_width = 0
 
