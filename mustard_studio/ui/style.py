@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
+import time
 
 from PySide6.QtCore import QSettings
 from PySide6.QtGui import QColor, QPalette
@@ -52,6 +55,8 @@ QMainWindow::separator:hover {{ background:{c['accent']}; }}
 QSplitter::handle {{ background:{c['window']}; }}
 QSplitter::handle:hover {{ background:{c['accent']}; }}
 QStatusBar {{ background:{c['header_bg']}; }}
+QStatusBar::item {{ border:0; }}
+QFrame[role="statusline"] {{ background:{c['border_strong']}; border:0; }}
 QToolBar {{ border:0; spacing:2px; padding:1px; }}
 QToolBar::separator {{ background:{c['border']}; width:1px; margin:4px 4px; }}
 QToolButton {{ border:1px solid transparent; border-radius:{RADIUS}px; padding:3px 5px; }}
@@ -138,7 +143,6 @@ QListWidget[role="screens"]::item:selected {{ background:{c['accent_sel']}; colo
 QListWidget[role="screens"]::item:hover {{ background:{c['hover']}; }}
 QLabel[role="thumb"] {{ background:{c['base']}; border:1px solid {c['border']}; border-radius:3px; }}
 QLineEdit[invalid="true"] {{ border:1px solid {c['error']}; }}
-QLabel#res_chip {{ border:1px solid {c['border_strong']}; border-radius:8px; padding:1px 8px; color:{c['text_dim']}; }}
 QWidget#canvas_header {{ background:{c['header_bg']}; border-bottom:1px solid {c['border']}; }}
 """
 
@@ -147,10 +151,9 @@ class Preferences:
     """Thin wrapper over QSettings with JSON values."""
 
     DEFAULTS = {"ui_theme": "dark", "autosave_minutes": 0, "recovery_seconds": 30, "grid_size": 10, "snap": True,
-                "bundled_fallback": True, "recent": [], "shortcuts": {}, "colour_presets": []}
+                "bundled_fallback": True, "recent": [], "recent_times": {}, "shortcuts": {}, "colour_presets": []}
 
     def __init__(self):
-        import os
         custom = os.environ.get("MTS_SETTINGS_FILE")
         if custom:
             self.s = QSettings(custom, QSettings.IniFormat)
@@ -170,7 +173,50 @@ class Preferences:
     def set(self, key: str, value) -> None:
         self.s.setValue(key, json.dumps(value))
 
+    # -------------------------------------------------------- recent projects
+    MAX_RECENT = 12
+
+    def recent(self) -> list[str]:
+        """Recent projects, newest first, without temporary files and repeated spellings of one path."""
+        out, seen = [], set()
+        for p in self.get("recent", []):
+            p = os.path.normpath(p)
+            key = os.path.normcase(p)
+            if key not in seen and not is_temporary(p):
+                seen.add(key)
+                out.append(p)
+        return out[:self.MAX_RECENT]
+
+    def recent_time(self, path: str) -> float | None:
+        """When a recent project was last opened; None if that was before the times were kept."""
+        return self.get("recent_times", {}).get(os.path.normcase(path))
+
     def add_recent(self, path: str) -> None:
-        rec = [p for p in self.get("recent", []) if p != path]
-        rec.insert(0, path)
-        self.set("recent", rec[:12])
+        path = os.path.normpath(path)
+        if is_temporary(path):
+            return
+        key = os.path.normcase(path)
+        times = self.get("recent_times", {}) | {key: time.time()}
+        self._set_recent([path] + [p for p in self.recent() if os.path.normcase(p) != key], times)
+
+    def remove_recent(self, paths: list[str]) -> None:
+        gone = {os.path.normcase(os.path.normpath(p)) for p in paths}
+        self._set_recent([p for p in self.recent() if os.path.normcase(p) not in gone], self.get("recent_times", {}))
+
+    def clear_recent(self) -> None:
+        self._set_recent([], {})
+
+    def _set_recent(self, paths: list[str], times: dict[str, float]) -> None:
+        paths = paths[:self.MAX_RECENT]
+        keep = {os.path.normcase(p) for p in paths}
+        self.set("recent", paths)
+        self.set("recent_times", {k: t for k, t in times.items() if k in keep})
+
+
+def is_temporary(path: str) -> bool:
+    """Inside the system's folder for temporary files, which is emptied from time to time."""
+    p = os.path.normcase(os.path.normpath(path))
+    if "/appdata/local/temp/" in p.replace("\\", "/").lower():
+        return True
+    temp = tempfile.gettempdir()
+    return any(p.startswith(os.path.normcase(t).rstrip("\\/") + os.sep) for t in {temp, os.path.realpath(temp)})
