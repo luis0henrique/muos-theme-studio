@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import QByteArray, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QImage
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFileDialog, QFormLayout, QTabWidget,
-                               QHBoxLayout, QInputDialog, QLabel, QLayout, QListWidget, QListWidgetItem, QMainWindow,
+                               QHBoxLayout, QLabel, QLayout, QMainWindow,
                                QMenu, QMessageBox, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QToolBar, QVBoxLayout,
                                QWidget)
 
@@ -37,10 +37,14 @@ from .colour_editor import ColourEditorPanel
 from .guards import install_wheel_guard
 from . import icons
 from .icons import apply_action_icons, icon
-from .widgets import AdaptiveBar, ChipLabel
+from . import ask
+from .status_readout import Figures, SelectionReadout
+from .widgets import AdaptiveBar
+from .write_target import WriteTargetCombo
 from .inspector import Inspector
 from .raw_editor import RawEditor
 from .scheme_editor import SchemeEditor
+from .start_page import StartPage
 from .style import Preferences, apply_ui_theme
 from .tasks import TaskManager, TaskStatusWidget
 from .theme_colours import set_tone
@@ -55,55 +59,8 @@ DOCK_MIN_WIDTH = 160          # docks can be narrowed this far; their contents w
 # Qt's standard keys for these are names of special keyboard keys on Windows ("Settings", "Exit"), which the menu
 # would show as if they were shortcuts. Older settings files can still hold them.
 SPECIAL_KEY_NAMES = {"Settings", "Exit"}
-SCREENS = ["muxlaunch", "muxplore", "muxcollect", "muxhistory", "muxapp", "muxinfo", "muxconfig", "muxoption"]
-
-
-class WelcomePage(QWidget):
-    def __init__(self, win: "MainWindow"):
-        super().__init__()
-        self.win = win
-        # An explicit minimum keeps this page from setting the minimum width of the
-        # central area (and therefore how far the side panels can be widened).
-        self.setMinimumSize(1, 1)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(40, 32, 40, 32)
-        title = QLabel("<h1>MustardOS Theme Studio</h1><p>Visual theme editor for MustardOS "
-                       f"(muOS) handhelds • version {__version__}</p>")
-        title.setWordWrap(True)
-        lay.addWidget(title)
-        row = QHBoxLayout()
-        col = QVBoxLayout()
-        for text, fn, ic in (("Create New Theme…", win.new_project, "file-plus"),
-                             ("Open Theme (.muxthm / .zip)…", win.open_archive, "folder-open"),
-                             ("Open Theme Folder…", win.open_folder, "folder"),
-                             ("Open Project (.mtsproj)…", win.open_project_file, "file-description"),
-                             ("Documentation", win.show_docs, "book")):
-            b = QPushButton(icon(ic), text)
-            b.setMinimumHeight(34)
-            b.setMinimumWidth(0)
-            b.setStyleSheet("text-align:left; padding-left:12px;")
-            b.clicked.connect(fn)
-            col.addWidget(b)
-        col.addStretch(1)
-        row.addLayout(col, 1)
-        rc = QVBoxLayout()
-        rc.addWidget(QLabel("<b>Recent projects</b>"))
-        self.recent = QListWidget()
-        self.recent.itemActivated.connect(lambda it: win.open_path(it.data(Qt.UserRole)))
-        rc.addWidget(self.recent)
-        row.addLayout(rc, 2)
-        lay.addLayout(row, 1)
-        self.refresh()
-
-    def refresh(self) -> None:
-        self.recent.clear()
-        for p in self.win.prefs.get("recent", []):
-            it = QListWidgetItem(p)
-            it.setData(Qt.UserRole, p)
-            if not os.path.exists(p):
-                it.setForeground(Qt.gray)
-                it.setToolTip("Missing")
-            self.recent.addItem(it)
+SCREENS = ["muxlaunch", "muxplore", "muxcollect", "muxhistory", "muxapp", "muxinfo", "muxconfig", "muxtweakgen",
+           "muxpasscfg", "muxoption", "muxpass", "muxcharge"]
 
 
 class MainWindow(QMainWindow):
@@ -135,6 +92,8 @@ class MainWindow(QMainWindow):
         if self.prefs.get("layout_version", 0) == LAYOUT_VERSION:
             self.scheme.restore_layout(self.prefs.get("scheme_layout", None))
         self.workspace = ""
+        self.start_view = False
+        self._kept_states: dict[str, QByteArray] = {}      # panel layouts set aside while the start screen shows
         # Simple is the default for new users; a chosen workspace is remembered
         self.set_workspace(self.prefs.get("workspace", "simple"), save=False)
         self._recovery_timer = QTimer(self)
@@ -143,6 +102,7 @@ class MainWindow(QMainWindow):
         self._autosave_timer.timeout.connect(self._autosave)
         self._restart_timers()
         self._update_enabled()
+        self._show_start_view(True)
         QTimer.singleShot(200, self._offer_recovery)
 
     def _fit_to_screen(self, width: int, height: int) -> None:
@@ -156,7 +116,7 @@ class MainWindow(QMainWindow):
     # ================================================================== build
     def _build_central(self) -> None:
         self.stack = QStackedWidget()
-        self.welcome = WelcomePage(self)
+        self.welcome = StartPage(self)
         editor = QWidget()
         lay = QVBoxLayout(editor)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -261,15 +221,56 @@ class MainWindow(QMainWindow):
         finally:
             self.layout().setSizeConstraint(QLayout.SetDefaultConstraint)
 
+    def _save_workspace_state(self) -> None:
+        """Remember the panel layout. On the start screen every panel is hidden: the layout set aside counts."""
+        state = self._kept_states.get(self.workspace) if self.start_view else self.saveState()
+        if state is not None:
+            self.prefs.s.setValue(self._state_key(self.workspace), state)
+
+    def _show_start_view(self, on: bool) -> None:
+        """Start screen (no project): only the menu bar and the start page. Otherwise the workspace, as it was."""
+        if on == self.start_view:
+            if on:
+                self.welcome.refresh()
+            return
+        self.setUpdatesEnabled(False)                      # the panels appear in one step
+        try:
+            if on:
+                if self.isVisible():                       # not at startup: the saved layout is still unused
+                    self._kept_states[self.workspace] = self.saveState()
+                self.start_view = True
+                self.welcome.set_active(True)
+                self._hide_workspace()
+            else:
+                self.start_view = False
+                self.welcome.set_active(False)
+                for w in (self.main_toolbar, self.preview_bar, self.statusBar()):
+                    w.show()
+                self.set_workspace(self.workspace, save=False)
+            self.stack.setCurrentIndex(0 if on else 1)
+            self.panels_menu.setEnabled(not on)
+        finally:
+            self.setUpdatesEnabled(True)
+
+    def _hide_workspace(self) -> None:
+        for w in (*self._docks(), self.main_toolbar, self.preview_bar, self.preview_bar2, self.statusBar()):
+            w.hide()
+        self._hide_stale_tab_bars()
+
+    def createPopupMenu(self):  # noqa: N802
+        """Right-click on the menu bar lists the panels and toolbars; the start screen has none."""
+        return None if self.start_view else super().createPopupMenu()
+
     def _switch_workspace(self, workspace: str, save: bool) -> None:
         workspace = "advanced" if workspace == "advanced" else "simple"
         if save and self.workspace:
-            self.prefs.s.setValue(self._state_key(self.workspace), self.saveState())
+            self._save_workspace_state()
         self.workspace = workspace
         self.prefs.set("workspace", workspace)
         simple = workspace == "simple"
-        state = self.prefs.s.value(self._state_key(workspace)) \
-            if self.prefs.get("layout_version", 0) == LAYOUT_VERSION else None
+        state = None if self.start_view else self._kept_states.pop(workspace, None)
+        if state is None and self.prefs.get("layout_version", 0) == LAYOUT_VERSION:
+            state = self.prefs.s.value(self._state_key(workspace))
         if isinstance(state, QByteArray) and self.restoreState(state):
             pass
         elif simple:
@@ -279,6 +280,9 @@ class MainWindow(QMainWindow):
             for d in self._docks():
                 d.setVisible(d.objectName() not in ("dock_simple_left", "dock_simple_right"))
         self._place_inspector(simple)
+        if simple:
+            self.ctl.policy.file = ""             # Write to is not shown in Simple, so it must not hold a file
+            self.target_combo.refresh()
         for d in self._docks():
             if d.objectName() in ("dock_simple_left", "dock_simple_right"):
                 d.setVisible(simple)
@@ -294,6 +298,8 @@ class MainWindow(QMainWindow):
         self.a_advanced.setChecked(not simple)
         self._hide_stale_tab_bars()
         self.canvas_header.setVisible(True)
+        if self.start_view:
+            self._hide_workspace()
 
     def _simple_default_layout(self) -> None:
         for d in self._docks():
@@ -489,6 +495,8 @@ class MainWindow(QMainWindow):
                                                     self.ctl.previewChanged.emit()))
         f.addRow("Battery level", bat)
         chg = QCheckBox()
+        chg.setToolTip("Plugged in while the device is on: MustardOS shows the charging battery icon in the "
+                       "BATTERY_ACTIVE colour. The Charging screen appears only when the device is switched off.")
         chg.toggled.connect(lambda v: (setattr(self.ctl.nav.status, "charging", v), self.ctl.previewChanged.emit()))
         f.addRow("Charging", chg)
         net = QCheckBox()
@@ -597,7 +605,7 @@ class MainWindow(QMainWindow):
 
     def edit_sample_folders(self) -> None:
         """Let the user list their SD content folders (optionally with the system each is assigned to)."""
-        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QVBoxLayout
+        from PySide6.QtWidgets import QDialog, QPlainTextEdit, QVBoxLayout
         dlg = QDialog(self)
         dlg.setWindowTitle("Sample folders")
         lay = QVBoxLayout(dlg)
@@ -611,7 +619,7 @@ class MainWindow(QMainWindow):
         ed = QPlainTextEdit(self.prefs.get("sample_folders", "") or "")
         ed.setPlaceholderText("Commodore - Amiga = Commodore Amiga\nNintendo - Game Boy\nArcade")
         lay.addWidget(ed)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Save")
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
@@ -713,7 +721,7 @@ class MainWindow(QMainWindow):
         self.a_preview_img = A("Generate &Preview Image…", lambda: self.generate_preview(None), "Ctrl+Shift+P")
         self.a_preview_all = A("Generate Previews for All Resolutions", self.generate_all_previews)
         self.a_screenshot = A("Save Screenshot of Preview…", self.save_screenshot)
-        self.a_assetmgr = A("&Asset Manager", lambda: self._show_dock(self.d_assets))
+        self.a_assetmgr = A("&Asset Library", lambda: self._show_dock(self.d_assets), name="act_assetmanager")
         self.a_schemeed = A("&Scheme Editor", lambda: self._show_dock(self.d_scheme))
         self.a_fonts = A("&Font Manager…", lambda: FontManagerDialog(self.ctl, self).exec())
         self.a_glyphs = A("&Glyph Browser…", lambda: GlyphBrowserDialog(self.ctl, self).exec())
@@ -808,7 +816,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction(self.a_simple)
         m.addAction(self.a_advanced)
-        panels = m.addMenu("Toggle &Panels")
+        panels = self.panels_menu = m.addMenu("Toggle &Panels")
         for d in self._docks():
             panels.addAction(d.toggleViewAction())
         theme_menu = m.addMenu("Interface Theme")
@@ -896,41 +904,9 @@ class MainWindow(QMainWindow):
         self.scenario_combo.currentIndexChanged.connect(self._scenario_changed)
         pb.addWidget(self.scenario_combo)
         pb.addWidget(QLabel("  Write to "))
-        self.target_combo = QComboBox()
-        for label, v in (("Where defined (smart)", "source"), ("This screen", "module"),
-                         ("default.ini", "default"), ("global.ini", "global")):
-            self.target_combo.addItem(label, v)
-        self.target_combo.setToolTip("Which scheme file receives visual edits from the canvas")
-        self.target_combo.currentIndexChanged.connect(self._target_combo_changed)
-        self._syncing_target = False
+        self.target_combo = WriteTargetCombo(self.ctl)
         pb.addWidget(self.target_combo)
         self._syncing = False
-
-    def _target_combo_changed(self, _i: int) -> None:
-        if self.target_combo.currentData() == "file":       # shown while the Scheme Editor writes to one file
-            return
-        self.ctl.policy.target = self.target_combo.currentData()
-        self.ctl.policy.scope = ""            # the Advanced choice replaces the Simple "Changes apply to"
-        if hasattr(self, "scheme") and not self._syncing_target:
-            self.scheme.panel.explicit_target = None     # one setting: the Scheme Editor's selector follows
-            self.scheme._refresh_targets()
-
-    def _scheme_target_changed(self, _i: int) -> None:
-        """The Scheme Editor's Write to and the toolbar's are one setting; a single file shows as 'Custom'."""
-        self._syncing_target = True
-        try:
-            kind, val = self.scheme.target.currentData()
-            i = self.target_combo.findData(val if kind == "policy" else "file")
-            if i < 0 and kind == "file":
-                self.target_combo.addItem("One file (Scheme Editor)", "file")
-                i = self.target_combo.count() - 1
-            self.target_combo.setCurrentIndex(i)
-            if kind != "file":
-                j = self.target_combo.findData("file")
-                if j >= 0:
-                    self.target_combo.removeItem(j)
-        finally:
-            self._syncing_target = False
 
     def _apply_icons(self) -> None:
         """All action icons come from the central registry (icons.ACTION_ICONS)."""
@@ -938,6 +914,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_hdr_buttons"):
             for btn, name in self._hdr_buttons:
                 btn.setIcon(icon(name))
+        self.welcome.retheme()
         self._show_sound_state()
 
     def _show_sound_state(self) -> None:
@@ -1033,32 +1010,30 @@ class MainWindow(QMainWindow):
         self.btn_sounds.clicked.connect(self.a_sounds.trigger)
         h.addWidget(self.btn_sounds)
         h.addStretch(1)
-        self.res_chip = ChipLabel("")
-        self.res_chip.setObjectName("res_chip")
-        h.addWidget(self.res_chip)
         b = tool(self.a_compare_res)
         b.setToolTip("Compare two resolutions side by side")
         self.canvas_header.text_buttons = [self.btn_edit, self.btn_preview]
         self.canvas_header.optional = [self.zoom_label]
-        self.canvas_header.elastic = [self.res_chip]
         self._apply_icons()
 
     def _build_statusbar(self) -> None:
         sb = self.statusBar()
-        self.s_device = QLabel()
-        self.s_screen = QLabel()
-        self.s_sel = QLabel()
-        self.s_pos = QLabel()
-        self.s_zoom = QLabel()
-        self.s_mod = QLabel()
+        sb.setContentsMargins(4, 1, 10, 1)            # keeps the last item off the window's corner
+        # Cursor first: it comes and goes with the mouse, and nothing to its right moves when it does.
+        self.s_pos = Figures("XY", "Mouse")
+        self.s_pos.setToolTip("Mouse position on the screen, in theme pixels")
+        self.s_pos.hide()
+        self.s_sel = SelectionReadout()
         self.s_valid = QLabel()
-        for w in (self.s_device, self.s_screen, self.s_sel, self.s_pos, self.s_zoom, self.s_valid, self.s_mod):
-            w.setContentsMargins(6, 0, 6, 0)
+        self.s_mod = QLabel()
+        self.s_mod.setContentsMargins(8, 0, 0, 0)
+        for w in (self.s_pos, self.s_sel, self.s_valid, self.s_mod):
             sb.addPermanentWidget(w)
         self.task_status = TaskStatusWidget(self.tasks)
         sb.addPermanentWidget(self.task_status)       # right-most: progress lives bottom-right
         self.tasks.exclusiveChanged.connect(self._busy_changed)
         self.tasks.message.connect(lambda m: sb.showMessage(m, 5000))
+        sb.messageChanged.connect(self.welcome.message.setText)
 
     def _connect(self) -> None:
         c = self.ctl
@@ -1086,7 +1061,6 @@ class MainWindow(QMainWindow):
         self.inspector.locateFile.connect(self._locate)
         self.colours.highlightChanged.connect(self.scheme.highlight)
         c.selectionChanged.connect(lambda el: self.scheme.show_object(self._object_keys(el)))
-        self.scheme.target.activated.connect(self._scheme_target_changed)
         self.colours.revealRequested.connect(self._reveal_property)
         self.inspector.geometryEdited.connect(
             lambda el, rect: self.canvas.apply_geometry(el, el.rect, rect, text=f"Set geometry of {el.name}"))
@@ -1141,7 +1115,6 @@ class MainWindow(QMainWindow):
         self.scheme.reveal(ident)
 
     def _zoom_changed(self, z: float) -> None:
-        self.s_zoom.setText(f"Zoom {z * 100:.0f}%")
         self.zoom_label.setText(f"{z * 100:.0f}%")
 
     def _busy_changed(self, busy: bool) -> None:
@@ -1243,8 +1216,7 @@ class MainWindow(QMainWindow):
 
     def _set_project(self, proj: ThemeProject | None) -> None:
         self.ctl.set_project(proj)
-        self.stack.setCurrentIndex(1 if proj else 0)
-        self.welcome.refresh()
+        self._show_start_view(proj is None)
         if proj:
             QTimer.singleShot(50, self.canvas.fit_to_window)
             QTimer.singleShot(80, self.run_validation)
@@ -1263,11 +1235,10 @@ class MainWindow(QMainWindow):
         if not proj or self.tasks.busy:
             return False
         if proj.source_kind == "archive" and not self.prefs.get("archive_save_ok", False):
-            r = QMessageBox.question(self, "Save archive",
-                                     f"Save will rebuild '{proj.source_path.name}'. A one-time backup "
-                                     f"'{proj.source_path.name}.bak' is kept next to it.\n\nContinue? "
-                                     "(Use Save As to write a new file instead.)")
-            if r != QMessageBox.Yes:
+            if not ask.confirm(self, "Save archive",
+                               f"Save will rebuild '{proj.source_path.name}'. A one-time backup "
+                               f"'{proj.source_path.name}.bak' is kept next to it.\n\n"
+                               "Use Save As to write a new file instead.", "Save"):
                 return False
             self.prefs.set("archive_save_ok", True)
         try:
@@ -1348,9 +1319,8 @@ class MainWindow(QMainWindow):
         dlg = ExportDialog(proj, rep.summary(), self, default)
         if not dlg.exec():
             return
-        if rep.errors and QMessageBox.question(
-                self, "Export", f"The theme has {len(rep.errors)} validation error(s). Export anyway?") \
-                != QMessageBox.Yes:
+        if rep.errors and not ask.confirm(self, "Export", f"The theme has {len(rep.errors)} validation error(s).",
+                                          "Export Anyway"):
             self.run_validation()
             self.d_valid.raise_()
             return
@@ -1370,8 +1340,8 @@ class MainWindow(QMainWindow):
     def closeEvent(self, e) -> None:  # noqa: N802
         if self.tasks.busy:
             fg = self.tasks.foreground()
-            if QMessageBox.question(self, "Operation running", f"'{fg.name}' is still running. Cancel it and "
-                                                               "wait for it to stop safely?") != QMessageBox.Yes:
+            if not ask.confirm(self, "Operation running", f"'{fg.name}' is still running. Stop it and close the "
+                               "program? It stops safely first.", "Stop and Close", "Keep Running"):
                 e.ignore()
                 return
             self.tasks.cancel_foreground()
@@ -1381,7 +1351,7 @@ class MainWindow(QMainWindow):
             e.ignore()
             return
         self.prefs.s.setValue("geometry", self.saveGeometry())
-        self.prefs.s.setValue(self._state_key(self.workspace), self.saveState())
+        self._save_workspace_state()
         self.prefs.set("scheme_layout", self.scheme.save_layout())
         self.prefs.set("layout_version", LAYOUT_VERSION)
         self._clear_recovery()
@@ -1408,9 +1378,9 @@ class MainWindow(QMainWindow):
         d = self._recovery_dir()
         if not (d / "recovery.json").exists():
             return
-        r = QMessageBox.question(self, "Recover unsaved work",
-                                 "MustardOS Theme Studio was not closed normally. Restore the unsaved changes?")
-        if r == QMessageBox.Yes:
+        if ask.confirm(self, "Recover unsaved work",
+                       "MustardOS Theme Studio was not closed normally. Restore the unsaved changes?",
+                       "Restore", "Don't Restore"):
             try:
                 proj = ThemeProject.from_recovery(d)
                 self._set_project(proj)
@@ -1429,6 +1399,10 @@ class MainWindow(QMainWindow):
         proj = self.ctl.project
         self._remember_disk()
         self.setWindowTitle(f"{proj.display_name} - MustardOS Theme Studio" if proj else "MustardOS Theme Studio")
+        for label in (self.s_valid, self.s_mod):
+            label.setVisible(proj is not None)
+        self.s_pos.hide()
+        self.s_sel.show_element(None)
         self._syncing = True
         self._fill_preview_combos()
         self._syncing = False
@@ -1440,17 +1414,23 @@ class MainWindow(QMainWindow):
         r = self.ctl.resolver
         self._fill_res_combo()
         self.alt_combo.clear()
-        self.alt_combo.addItem("Default (active.txt)", None)
+        self.alt_combo.addItem("Default", None)
+        self.alt_combo.setItemData(0, "The alternative named in active.txt", Qt.ToolTipRole)
         self.alt_combo.addItem("None", "")
         if r is not None:
             for name, kind in r.list_alternatives():
                 self.alt_combo.addItem(f"{name} ({kind})", name)
             i = self.alt_combo.findData(self.ctl.alternative)
             self.alt_combo.setCurrentIndex(max(0, i))
+            self._name_default_alternative()
         i = self.screen_combo.findData(self.ctl.nav.stack[-1][0].split(":")[0])
         if i >= 0:
             self.screen_combo.setCurrentIndex(i)
         self._syncing = False
+
+    def _name_default_alternative(self) -> None:
+        name = self.ctl.resolver.active_alternative()
+        self.alt_combo.setItemText(0, f"Default ({name})" if name else "Default")
 
     MANAGE_ITEM = "__manage__"
 
@@ -1482,26 +1462,20 @@ class MainWindow(QMainWindow):
         i = cb.findData(self.ctl.resolution)
         cb.setCurrentIndex(max(0, i))
         cb.blockSignals(was)
-        self._update_res_chip()
+        self._update_res_tip()
 
-    def _update_res_chip(self) -> None:
+    def _update_res_tip(self) -> None:
+        """What MustardOS does at this resolution: its own folder, or which one it scales and how."""
         r = self.ctl.resolver
         info = next((i for i in getattr(self, "_res_infos", []) if i.name == self.ctl.resolution), None)
         if r is None or info is None:
-            self.res_chip.set_full_text("")
+            self.res_combo.setToolTip("")
             return
         ch = r.choice
-        if info.status in ("explicit", "created"):
-            txt = f"{pretty(info.name)} • " + ("new folder (unsaved)" if info.unsaved else
-                                                "created in editor" if info.status == "created" else "theme folder")
-        elif info.status == "shared":
-            txt = f"{pretty(info.name)} • shared root files"
-        else:
-            txt = f"{pretty(info.name)} • scaled from {pretty(ch.dim)} ×{min(ch.scale_x, ch.scale_y):.2f}"
-            if ch.distorted:
-                txt += " (stretched)"
-        self.res_chip.set_full_text(txt)
-        self.res_chip.setToolTip(info.describe + "\n\n" + ch.reason)
+        lines = [info.describe, ch.reason]
+        if ch.scale_x != 1 or ch.scale_y != 1:
+            lines.append(f"Scale ×{min(ch.scale_x, ch.scale_y):.2f}" + (" (stretched)" if ch.distorted else ""))
+        self.res_combo.setToolTip("\n".join(x for x in lines if x))
 
     def _res_changed(self, _i) -> None:
         if self._syncing:
@@ -1531,34 +1505,22 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(f"{'*' if dirty else ''}{proj.display_name} - MustardOS Theme Studio")
 
     def _sel_changed(self, el) -> None:
-        if el is None:
-            self.s_sel.setText("No selection")
-        else:
-            r = el.rect
-            self.s_sel.setText(f"{el.name}: {r.left():.0f},{r.top():.0f}  {r.width():.0f}×{r.height():.0f}")
+        self.s_sel.show_element(el)
 
     def _preview_changed(self) -> None:
         r = self.ctl.resolver
         if r is None:
-            self.s_device.setText("")
-            self.s_screen.setText("")
             return
         self._update_preview_actions()
-        ch = r.choice
-        scaled = "" if ch.scale_x == 1 and ch.scale_y == 1 else f" (scaled ×{min(ch.scale_x, ch.scale_y):.2f})"
-        self.s_device.setText(f"{r.device_w}×{r.device_h} → theme {ch.dim}{scaled}")
-        self.s_device.setToolTip(r.choice.reason)
-        nav = self.ctl.nav
-        alt = f" • alt: {r.alternative}" if r.alternative else ""
-        self.s_screen.setText(f"{nav.screen.module}{alt}")
         if self.ctl.selected:
             self._sel_changed(self.ctl.selected)
         folders = [i.name for i in getattr(self, "_res_infos", []) if i.status in ("explicit", "created")]
         if folders != r.theme_resolution_folders() or self.alt_combo.count() - 2 != len(r.list_alternatives()):
             self._fill_preview_combos()
         else:
-            self._update_res_chip()
-        sid = nav.stack[-1][0].split(":")[0]
+            self._update_res_tip()
+            self._name_default_alternative()
+        sid = self.ctl.nav.stack[-1][0].split(":")[0]
         if self.screen_combo.currentData() != sid:
             self._syncing = True
             i = self.screen_combo.findData(sid)
@@ -1579,7 +1541,9 @@ class MainWindow(QMainWindow):
             self.statusBar().clearMessage()
 
     def _cursor_moved(self, pt) -> None:
-        self.s_pos.setText("" if pt is None else f"x {pt.x():.0f}  y {pt.y():.0f}")
+        self.s_pos.setVisible(pt is not None)
+        if pt is not None:
+            self.s_pos.set_values(pt.x(), pt.y())
 
     # Actions that stay usable while an exclusive background task holds the project.
     def _safe_while_busy(self) -> set:
@@ -1597,7 +1561,7 @@ class MainWindow(QMainWindow):
             w.setEnabled(not busy)
         self.canvas.setEnabled(not busy)
         always = {self.a_exit, self.a_prefs, self.a_docs, self.a_online, self.a_keys, self.a_about,
-                  self.a_reset_layout, self.a_sounds, self.a_compact}
+                  self.a_sounds, self.a_compact}
         no_project = {self.a_new, self.a_open, self.a_open_archive, self.a_open_folder}
         safe = self._safe_while_busy()
         for a in self.all_actions:
@@ -1714,7 +1678,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(msg.split("\n")[0] + " That file is part of a packaged alternative "
                                          "and cannot be edited.", 10000)
             return
-        if QMessageBox.question(self, "Change not visible on the device", msg) == QMessageBox.Yes:
+        if ask.confirm(self, "Change not visible on the device", msg, "Change There", "Keep as It Is"):
             self.ctl.fix_shadowed(fixable)
 
     def _open_in_raw(self, rel: str, section: str = "", key: str = "", line: int = 0) -> None:
@@ -1735,10 +1699,15 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Reveal", "This file has unsaved changes or exists only in memory; save "
                                                     "first to reveal it on disk.")
             return
+        self.show_in_folder(str(p))
+
+    @staticmethod
+    def show_in_folder(path: str) -> None:
+        """Select a file or folder in the system's file manager."""
         if sys.platform.startswith("win"):
-            subprocess.Popen(["explorer", "/select,", str(p)])
+            subprocess.Popen(["explorer", "/select,", path])
         else:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(p.parent)))
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
 
     def import_assets(self, folder: str = "", role: str = "") -> None:
         if not self.ctl.project:
@@ -1852,11 +1821,11 @@ class MainWindow(QMainWindow):
         if not rels:
             return
         msg = (f"Delete {len(rels)} file(s)? This can be undone until you save.\n\n" + self._usage_warning(rels[:15]))
-        if QMessageBox.question(self, "Delete", msg) == QMessageBox.Yes:
+        if ask.confirm(self, "Delete", msg, "Delete"):
             self.ctl.delete_files(rels, f"Delete {len(rels)} file(s)")
 
     def rename_file(self, rel: str) -> None:
-        new, ok = QInputDialog.getText(self, "Rename", "New path (relative to the theme root):", text=rel)
+        new, ok = ask.text(self, "Rename", "New path (relative to the theme root):", "Rename", rel)
         if not ok or not new.strip() or new.strip() == rel:
             return
         new = new.strip().replace("\\", "/")
@@ -1865,17 +1834,16 @@ class MainWindow(QMainWindow):
             return
         old_info, new_info = classify(rel), classify(new)
         if old_info.describe() != new_info.describe():
-            if QMessageBox.question(self, "Rename", f"MustardOS identifies files by name and folder.\n\nBefore: "
-                                                    f"{old_info.describe()}\nAfter: {new_info.describe()}\n\nContinue?"
-                                    ) != QMessageBox.Yes:
+            if not ask.confirm(self, "Rename", "MustardOS identifies files by name and folder.\n\nBefore: "
+                               f"{old_info.describe()}\nAfter: {new_info.describe()}", "Rename"):
                 return
         changes = {}
         if rel.lower().startswith("alternate/") and "/" not in rel[10:]:
             old_name = rel.split("/")[-1].rsplit(".", 1)[0]
             new_name = new.split("/")[-1].rsplit(".", 1)[0]
             if (self.ctl.project.get_text("active.txt") or "").strip() == old_name:
-                if QMessageBox.question(self, "Rename", "active.txt refers to this alternative. Update it too?") \
-                        == QMessageBox.Yes:
+                if ask.confirm(self, "Rename", "active.txt refers to this alternative. Update it too?",
+                               "Update", "Don't Update"):
                     changes["active.txt"] = new_name.encode("utf-8")
         changes[new] = self.ctl.project.read_bytes(rel)
         changes[rel] = None
@@ -1912,8 +1880,8 @@ class MainWindow(QMainWindow):
     def cut_file(self) -> None:
         sel = self._selected_files()
         if sel:
-            folder, ok = QInputDialog.getText(self, "Move file(s)", "Move to folder:",
-                                              text=sel[0].rsplit("/", 1)[0] if "/" in sel[0] else "")
+            folder, ok = ask.text(self, "Move file(s)", "Move to folder:", "Move",
+                                  sel[0].rsplit("/", 1)[0] if "/" in sel[0] else "")
             if ok:
                 changes = {}
                 for rel in sel:
@@ -1953,7 +1921,7 @@ class MainWindow(QMainWindow):
         if not sounds:
             QMessageBox.information(self, "Sounds", "This theme has no interface sounds.")
             return
-        s, ok = QInputDialog.getItem(self, "Play sound", "Sound:", sounds, 0, False)
+        s, ok = ask.item(self, "Play sound", "Sound:", sounds, "Play")
         if ok:
             self._play(s)
 
@@ -2082,10 +2050,10 @@ class MainWindow(QMainWindow):
             if not dlg.exec():
                 return
             request = dlg.request()
-        if request.target in resolution_folders(proj) and QMessageBox.question(
+        if request.target in resolution_folders(proj) and not ask.confirm(
                 parent or self, "Resolution exists",
                 f"{request.target}/ already exists. Files with the same name will be replaced (you can review "
-                "them first); other files in it are kept. Continue?") != QMessageBox.Yes:
+                "them first); other files in it are kept.", "Continue"):
             return
         self.raw_apply_pending()
         self.tasks.run(f"Create {request.target}", lambda ctx: build_plan(proj, request, ctx),
@@ -2176,9 +2144,9 @@ class MainWindow(QMainWindow):
             return
         rel = f"{target_res}/preview.png"
         if res is None:
-            choice, ok = QInputDialog.getItem(
+            choice, ok = ask.item(
                 self, "Generate preview", f"Write the current screen to {rel}.\nSize:",
-                ["Full resolution", "45% (as suggested by the MustardOS docs)"], 0, False)
+                ["Full resolution", "45% (as suggested by the MustardOS docs)"], "Generate")
             if not ok:
                 return
             if choice.startswith("45"):
@@ -2241,9 +2209,9 @@ class MainWindow(QMainWindow):
 
     def _fill_recent(self) -> None:
         self.recent_menu.clear()
-        for p in self.prefs.get("recent", []):
+        for p in self.prefs.recent():
             self.recent_menu.addAction(p, lambda _c=False, path=p: self.open_path(path))
-        if not self.prefs.get("recent", []):
+        if not self.prefs.recent():
             self.recent_menu.addAction("(empty)").setEnabled(False)
 
     def show_docs(self) -> None:
