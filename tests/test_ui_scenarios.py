@@ -274,9 +274,9 @@ def test_scenario_simple_workspace_layout_switch(qtbot, tmp_path):
     src.write_bytes(TEMPLATE.read_bytes())
     w = _window(qtbot)
     assert w.workspace == "simple"
+    _open(qtbot, w, src)
     assert w.d_simple_left.isVisible() and w.d_simple_right.isVisible() and w.inspector.isVisible()
     assert not w.d_explorer.isVisible() and not w.d_scheme.isVisible() and not w.preview_bar2.isVisible()
-    _open(qtbot, w, src)
     w.simple_left.refresh()
     assert w.ctl.nav.screen.module == "muxlaunch"
     panel = w.screen_panel
