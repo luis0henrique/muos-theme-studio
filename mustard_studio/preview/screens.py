@@ -28,8 +28,21 @@ class Item:
     catalogue: str = ""                # catalogue file name for grid art: the SD folder name (Folder/Collection)
                                        # or the app glyph (Application)
     system: str = ""                   # assigned muOS system name, tried after the folder name (grid.c alt_name)
-    kind: str = "item"                 # item | folder | rom
+    kind: str = "item"                 # item | folder | rom | section | roller
     disabled: bool = False
+    value_row: bool = False            # the row has a value field, even when it is empty (INIT_OPTION_ITEM)
+    choices: list[str] = field(default_factory=list)      # values left/right steps through
+    applies: str = ""                  # message shown when A applies the value
+    keyboard: str = ""                 # A edits the value with the on-screen keyboard: hex | text
+    footer: list[tuple[str, str]] = field(default_factory=list)   # hints while this row is highlighted
+
+    def step(self, delta: int) -> bool:
+        """Left/right on a row with choices."""
+        if not self.choices:
+            return False
+        i = self.choices.index(self.value) if self.value in self.choices else 0
+        self.value = self.choices[(i + delta) % len(self.choices)]
+        return True
 
 
 @dataclass
@@ -122,9 +135,37 @@ APPS = [("Archive Manager", "archive"), ("Mustard Terminal", "terminal"), ("Port
 
 # Item order, glyph names and English labels of MustardOS 2606 (module/muxconfig.c, module/muxinfo.c and
 # common/display/language.c).
-CONFIG = [("general", "General"), ("custom", "Customisation"), ("connect", "Connectivity"),
-          ("access", "Profiles"), ("core", "Cores"), ("power", "Power"),
-          ("storage", "Storage"), ("backup", "Backup")]
+CONFIG = [("general", "General", "muxtweakgen"), ("custom", "Customisation", None),
+          ("connect", "Connectivity", None), ("access", "Profiles", None), ("core", "Cores", None),
+          ("power", "Power", None), ("storage", "Storage", None), ("backup", "Backup", None)]
+
+# General settings (module/muxtweakgen.c, ui_muxshare.h TWEAKGEN_*_ELEMENTS): two pages. The D-pad swap hotkey is
+# left out because MustardOS hides it on devices with sticks. The footer follows the highlighted row (check_focus).
+_PERCENT = [f"{n}%" for n in range(101)]
+_HOTKEYS = ["R2+L2+A", "R2+L2+X", "L1+MENU+A", "L1+MENU+X", "MENU+START", "MENU+SELECT"]    # share/hotkey/rg.ini
+_CHANGE, _BACK = ("lr", "Change"), ("b", "Back")
+GENERAL_OPTIONS = [
+    ("brightness", "Device Brightness", "50%", _PERCENT, "Setting Device Brightness"),
+    ("volume", "Device Volume", "20%", _PERCENT, "Setting Device Volume"),
+    ("audiosink", "Audio Output", "Device Speakers", ["Device Speakers", "Headphones"], ""),
+    ("hkshot", "Screenshot Hotkey", "R2+L2+X", _HOTKEYS, ""),
+    ("startup", "Device Startup", "Main Menu", ["Main Menu", "Content Explorer", "Content Collection", "History",
+                                                "Last Content", "Resume Content"], ""),
+]
+GENERAL_SUBMENUS = [("clock", "Date and Time", None), ("language", "Language", None), ("soundfont", "Soundfont", None),
+                    ("hdmi", "HDMI Output", None), ("rgb", "Device Lights", None),
+                    ("inputremap", "Input Remap", None), ("lock", "Passcode Settings", "muxpasscfg"),
+                    ("displaytemp", "Colour Temperature", None)]
+
+# Passcode settings (module/muxpasscfg.c): the codes are typed on a hexadecimal keyboard, the messages on the full one.
+CODE_LENGTH = 6
+NO_CODE = "Disabled"
+NO_MESSAGE = "-"
+PASSCODE_SETTINGS = [("boot_lock", "Boot Code", "hex"), ("boot_info", "Boot Message", "text"),
+                     ("launch_lock", "Launch Code", "hex"), ("launch_info", "Launch Message", "text"),
+                     ("setting_lock", "Settings Code", "hex"), ("setting_info", "Settings Message", "text"),
+                     ("safety", "Safety Code", "hex")]
+ROLLER_VALUES = "0123456789ABCDEF"     # ui_muxpass.c roller_opts
 
 INFO = [("news", "Community News"), ("activity", "Activity Tracker"), ("screenshot", "Screenshots"),
         ("space", "Storage Space"), ("tester", "Input Tester"), ("detail", "Device Details"),
@@ -193,9 +234,22 @@ def build_screens(scenario: str = "normal", sample_folders: list[tuple[str, str]
                          [Item(n, icon, n, None, catalogue=icon) for n, icon in APPS],
                          footer=[("a", "Launch"), ("b", "Back")], grid_capable=True, catalogue="Application",
                          box_art=True)
-    s["muxconfig"] = Screen("muxconfig", "muxconfig", tr("muxconfig", "CONFIGURATION"),
-                            [Item(label, glyph, label, None) for glyph, label in CONFIG],
-                            footer=[("a", "Select"), ("b", "Back")])
+    s["muxconfig"] = Screen("muxconfig", "muxconfig", "Configuration",
+                            [Item(label, glyph, label, target) for glyph, label, target in CONFIG],
+                            footer=[("a", "Select"), ("b", "Back"), ("x", "Advanced")])
+    s["muxtweakgen"] = Screen(
+        "muxtweakgen", "muxtweakgen", "General", [], footer=[_CHANGE, _BACK],
+        sections=[("Options", [Item(t, g, t, value=val, value_row=True, choices=choices, applies=msg,
+                                    footer=[_CHANGE, ("a", "Set"), _BACK] if msg else [])
+                               for g, t, val, choices, msg in GENERAL_OPTIONS]),
+                  ("Additionals", [Item(t, g, t, target, value_row=True,
+                                        footer=[_CHANGE, _BACK] if g == "soundfont" else [("a", "Select"), _BACK])
+                                   for g, t, target in GENERAL_SUBMENUS])])
+    s["muxtweakgen"].set_section(0)
+    s["muxpasscfg"] = Screen("muxpasscfg", "muxpasscfg", "Passcode Settings",
+                             [Item(t, g, t, value=NO_CODE if keys == "hex" else NO_MESSAGE, value_row=True,
+                                   keyboard=keys) for g, t, keys in PASSCODE_SETTINGS],
+                             footer=[("a", "Edit"), _BACK])
     s["muxinfo"] = Screen("muxinfo", "muxinfo", tr("muxinfo", "INFORMATION"),
                           [Item(label, glyph, label, None) for glyph, label in INFO],
                           footer=[("a", "Select"), ("b", "Back")])
@@ -204,6 +258,13 @@ def build_screens(scenario: str = "normal", sample_folders: list[tuple[str, str]
                             sections=[(label, [Item(t, g, t, None, value=val) for g, t, val in rows])
                                       for label, rows in OPTION_SECTIONS])
     s["muxoption"].set_section(0)
+    # The lock screen itself (module/muxpass.c): six rollers, no keyboard
+    s["muxpass"] = Screen("muxpass", "muxpass", "Passcode",
+                          [Item(f"Digit {i + 1}", value="0", choices=list(ROLLER_VALUES), kind="roller")
+                           for i in range(CODE_LENGTH)],
+                          footer=[("a", "Check"), _BACK])
+    # Shown instead of the menus while a switched-off device charges (module/muxcharge.c): no header, footer or list
+    s["muxcharge"] = Screen("muxcharge", "muxcharge", "Charging", [])
     return s
 
 
@@ -214,23 +275,41 @@ KEYBOARD_ROWS = [list("1234567890"), list("qwertyuiop"), list("asdfghjkl'"), lis
 KEYBOARD_WIDTHS = {(4, 0): 2, (4, 1): 7, (4, 2): 2}
 
 
-def keyboard_move(index: int, dx: int, dy: int) -> int:
-    """D-pad on the keyboard: left/right along the row, up/down to the same column of the next row."""
-    starts = [sum(len(r) for r in KEYBOARD_ROWS[:i]) for i in range(len(KEYBOARD_ROWS))]
-    total = starts[-1] + len(KEYBOARD_ROWS[-1])
+# The other key maps of osk.c. The first key of the last row steps lower > upper (one letter) > caps > symbols.
+KEYBOARDS: dict[str, list[list[str]]] = {
+    "text": KEYBOARD_ROWS,
+    "upper": [list("1234567890"), list("QWERTYUIOP"), list('ASDFGHJKL"'), list("ZXCVBNM<>?"), ["ABC", " ", "OK"]],
+    "caps": [list("1234567890"), list("QWERTYUIOP"), list('ASDFGHJKL"'), list("ZXCVBNM<>?"), ["CAP", " ", "OK"]],
+    "symbols": [list("!@#$%^&*()"), list("`~_-+=[]{}"), list("|\\:;<>?/\"'"), list("€£¥•·§¶©®™"),
+                ["#$&", " ", "OK"]],
+    "hex": [list("ABC"), list("DEF"), list("789"), list("456"), list("123"), ["0", "OK"]],
+}
+NEXT_KEYBOARD = {"text": "upper", "upper": "caps", "caps": "symbols", "symbols": "text"}
+
+
+def keyboard_move(index: int, dx: int, dy: int, layout: str = "text") -> int:
+    """D-pad on the keyboard: left/right around the row, up/down to the same column of the next row."""
+    rows = KEYBOARDS[layout]
+    starts = [sum(len(r) for r in rows[:i]) for i in range(len(rows))]
+    total = starts[-1] + len(rows[-1])
     index = max(0, min(total - 1, index))
     row = max(i for i, st in enumerate(starts) if st <= index)
     col = index - starts[row]
     if dx:
-        return (index + dx) % total
-    last = len(KEYBOARD_ROWS) - 1
-    new_row = (row + dy) % len(KEYBOARD_ROWS)
-    if new_row == last and row != last:
+        return starts[row] + (col + dx) % len(rows[row])
+    last = len(rows) - 1
+    new_row = (row + dy) % len(rows)
+    if layout == "hex":
+        if new_row == last:
+            col = 1 if col == 2 else 0
+        elif row == last:
+            col = 2 if col else 0
+    elif new_row == last and row != last:
         col = 0 if col < 2 else 2 if col > 7 else 1
     elif row == last and new_row != last:
         col = {0: 0, 1: 4, 2: 9}[col]
     row = new_row
-    return starts[row] + min(col, len(KEYBOARD_ROWS[row]) - 1)
+    return starts[row] + min(col, len(rows[row]) - 1)
 
 
 @dataclass
@@ -240,6 +319,10 @@ class Overlay:
     text: str = ""
     options: list[str] = field(default_factory=list)
     selected: int = 0
+    layout: str = "text"               # keyboard: the KEYBOARDS entry shown (title holds the typed text)
+    max_length: int = 0                # keyboard: 0 = no limit
+    item: Item | None = None           # keyboard: the row that receives the text
+    key_rects: list = field(default_factory=list)          # keyboard: where the renderer drew each key
 
 
 @dataclass
@@ -305,6 +388,12 @@ class Navigator:
         if screen_id != "muxlaunch":
             self.open(screen_id)
 
+    @property
+    def footer(self) -> list[tuple[str, str]]:
+        """Button hints: some rows replace the hints of their screen while they are highlighted."""
+        item = self.focused_item()
+        return item.footer if item is not None and item.footer else self.screen.footer
+
     def back(self) -> bool:
         if self.overlay:
             self.overlay = None
@@ -339,6 +428,9 @@ class Navigator:
         self.index = i
 
     def activate(self) -> str | None:
+        if self.overlay and self.overlay.kind == "keyboard":
+            self.press_key()
+            return None
         if self.overlay:
             self.overlay = None
             return None
@@ -346,6 +438,19 @@ class Navigator:
         if not items:
             return None
         item = items[self.index]
+        if item.kind == "section":
+            return None
+        if item.kind == "roller":          # Check: any code opens the lock in the preview
+            self.back()
+            return None
+        if item.keyboard:
+            self.edit_value(item)
+            return None
+        if item.applies:
+            self.overlay = Overlay("message", text=item.applies)
+            return None
+        if item.step(1):
+            return None
         if item.target and item.target.startswith("dialog:"):
             what = item.target.split(":", 1)[1]
             self.overlay = Overlay("dialog", item.label.upper(),
@@ -359,6 +464,8 @@ class Navigator:
         return None
 
     def toggle_help(self) -> None:
+        if self.screen.module == "muxcharge":
+            return
         if self.overlay and self.overlay.kind == "help":
             self.overlay = None
             return
@@ -374,6 +481,48 @@ class Navigator:
             self.overlay = None
             return
         self.overlay = Overlay("keyboard", title or "New collection", options=["Type", "Backspace", "Cancel", "Space"])
+
+    def edit_value(self, item: Item) -> None:
+        """muxpasscfg.c open_entry(): edit a row's value on the keyboard it asks for."""
+        text = "" if item.value in (NO_CODE, NO_MESSAGE) else item.value
+        code = item.keyboard == "hex"
+        self.overlay = Overlay("keyboard", text, options=["Type", "Backspace", "Cancel"] + ([] if code else ["Space"]),
+                               layout=item.keyboard, max_length=CODE_LENGTH if code else 0, item=item)
+
+    def press_key(self) -> None:
+        """A on the keyboard: type the highlighted key, change the key map or finish with OK."""
+        ov = self.overlay
+        keys = [key for row in KEYBOARDS[ov.layout] for key in row]
+        key = keys[max(0, min(len(keys) - 1, ov.selected))]
+        if key == "OK":
+            self._finish_keyboard()
+        elif len(key) > 1:
+            ov.layout = NEXT_KEYBOARD[ov.layout]
+        else:
+            self.type_text(key)
+
+    def type_text(self, text: str) -> None:
+        ov = self.overlay
+        if ov.max_length and len(ov.title) >= ov.max_length:
+            return
+        ov.title += text
+        if ov.layout == "upper":           # osk.c shift_once: one capital, then back to lower case
+            ov.layout = "text"
+
+    def backspace(self) -> None:
+        self.overlay.title = self.overlay.title[:-1]
+
+    def _finish_keyboard(self) -> None:
+        ov = self.overlay
+        self.overlay = None
+        if ov.item is None:
+            return
+        if ov.item.keyboard == "hex":
+            code = ov.title.rjust(CODE_LENGTH, "0")
+            ov.item.value = NO_CODE if code == "0" * CODE_LENGTH else code
+        else:
+            ov.item.value = ov.title or NO_MESSAGE
+        self.overlay = Overlay("message", text="Passcode saved")
 
     def focused_item(self) -> Item | None:
         items = self.screen.items
