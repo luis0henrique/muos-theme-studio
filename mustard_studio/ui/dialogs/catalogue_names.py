@@ -12,10 +12,11 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout,
-                               QHeaderView, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox,
+                               QHeaderView, QLabel, QListWidget, QListWidgetItem, QMessageBox,
                                QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from ...core.catalogue import SystemDatabase, _key, folder_pictures, renamed_path, user_systems_file
+from .. import ask
 
 OK_SYSTEM, OK_FOLDER, UNKNOWN = "system", "folder", "unknown"
 STATUS_TEXT = {OK_SYSTEM: "✓ System name", OK_FOLDER: "✓ Your folder", UNKNOWN: "✗ Not recognised"}
@@ -307,7 +308,7 @@ class SystemListsDialog(QDialog):
             self._fill()
 
     def _add_custom(self) -> None:
-        name, ok = QInputDialog.getText(self, "Add a system", "System name (as the picture should be named):")
+        name, ok = ask.text(self, "Add a system", "System name (as the picture should be named):", "Add")
         if ok and name.strip():
             if not self.db.add_custom(name):
                 QMessageBox.information(self, "System Lists", f"'{name.strip()}' is already known.")

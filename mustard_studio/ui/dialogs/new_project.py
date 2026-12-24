@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                                QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
                                QPushButton, QVBoxLayout)
 
 from ...core.constants import ALL_RESOLUTION_NAMES, DEVICE_PROFILES
 from ...core.resolver import BUNDLED_DIR
+from .. import ask
 
 TEMPLATE_DIR = BUNDLED_DIR.parent / "templates"
 
@@ -73,7 +74,7 @@ class NewProjectDialog(QDialog):
                       "except for name.txt / credits.txt / version.txt.")
         note.setWordWrap(True)
         lay.addWidget(note)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Create")
         bb.accepted.connect(self._accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)

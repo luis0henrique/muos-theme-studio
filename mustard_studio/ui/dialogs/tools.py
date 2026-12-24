@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout
 
 from ...core.assets import IMAGE_EXTS, classify, find_unusual_assets
 from ...preview.assets import AssetCache, decode_image
+from .. import ask
 from ..theme_colours import hex as tone_hex
 from ..widgets import free_columns
 
@@ -287,7 +288,7 @@ class MuxzipDialog(QDialog):
             row.addWidget(b)
         row.addStretch(1)
         lay.addLayout(row)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Apply")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -318,22 +319,21 @@ class MuxzipDialog(QDialog):
             self._fill()
 
     def _add(self) -> None:
-        from PySide6.QtWidgets import QFileDialog, QInputDialog
+        from PySide6.QtWidgets import QFileDialog
         from ...core.assets import convert_image
         f, _ = QFileDialog.getOpenFileName(self, "Catalogue image", "", "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
         if not f:
             return
-        cat, ok = QInputDialog.getItem(self, "Catalogue", "Catalogue type:", ["Folder", "Application", "Collection"],
-                                       0, False)
+        cat, ok = ask.item(self, "Catalogue", "Catalogue type:", ["Folder", "Application", "Collection"], "Next")
         if not ok:
             return
-        name, ok = QInputDialog.getText(self, "Name", "System/folder/app name (e.g. 'Nintendo Game Boy' or "
-                                                      "'default_focused'):")
+        name, ok = ask.text(self, "Name", "System/folder/app name (e.g. 'Nintendo Game Boy' or "
+                            "'default_focused'):", "Next")
         if not ok or not name.strip():
             return
-        res, ok = QInputDialog.getItem(self, "Resolution", "Resolution subfolder:",
-                                       ["(none)", "640x480", "720x480", "720x576", "720x720", "1024x768",
-                                        "1280x720", "1920x1080"], 0, False)
+        res, ok = ask.item(self, "Resolution", "Resolution subfolder:",
+                           ["(none)", "640x480", "720x480", "720x576", "720x720", "1024x768", "1280x720",
+                            "1920x1080"], "Add")
         if not ok:
             return
         sub = "" if res == "(none)" else f"{res}/"

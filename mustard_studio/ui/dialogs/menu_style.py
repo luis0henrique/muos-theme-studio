@@ -15,6 +15,7 @@ from ...core import menu_style as ms
 from ...core.layout_switch import LayoutPlan, layout_target
 from ...preview.renderer import RenderOptions, render_to_image
 from ...preview.screens import Navigator
+from .. import ask
 from ..simple import Section
 from ..widgets import compact
 from .extras import Segments
@@ -121,7 +122,7 @@ class StyleDialog(QDialog):
         row.addStretch(1)
         outer.addLayout(row)
 
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Apply")
         self.reset = bb.addButton("Reset all", QDialogButtonBox.ResetRole)
         self.reset.setAutoDefault(False)
         self.reset.clicked.connect(self._reset_all)

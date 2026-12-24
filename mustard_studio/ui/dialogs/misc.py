@@ -8,11 +8,12 @@ from collections import Counter
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
-                               QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QKeySequenceEdit, QLabel,
+                               QGridLayout, QGroupBox, QHBoxLayout, QKeySequenceEdit, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
                                QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QHeaderView)
 
 from ...core.constants import ALL_RESOLUTION_NAMES
+from .. import ask
 from ..widgets import BadgeDelegate
 
 
@@ -53,7 +54,7 @@ class ExportDialog(QDialog):
                      "project data is never included, and the archive is re-opened to verify it after writing.")
         lbl.setWordWrap(True)
         lay.addWidget(lbl)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Export")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -117,7 +118,7 @@ class MetadataDialog(QDialog):
         self.notes = QPlainTextEdit(project.info.notes)
         self.notes.setMaximumHeight(80)
         lay.addRow("Editor notes (not exported)", self.notes)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Apply")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addRow(bb)
@@ -202,9 +203,8 @@ class NewAlternativeDialog(QDialog):
         lay.addRow("", self.preview)
         lay.addRow("", self.make_default)
         lay.addRow(self.info)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Create")
         self.ok = bb.button(QDialogButtonBox.Ok)
-        self.ok.setText("Create")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addRow(bb)
@@ -371,7 +371,7 @@ class AlternativesDialog(QDialog):
         name, kind = self._cur()
         if not name:
             return
-        new, ok = QInputDialog.getText(self, "Rename alternative", "New name:", text=name)
+        new, ok = ask.text(self, "Rename alternative", "New name:", "Rename", name)
         if not ok or new.strip() == name:
             return
         err = validate_name(self.ctl.project, new, list(self.kinds()), allow=name)
@@ -391,9 +391,8 @@ class AlternativesDialog(QDialog):
         if not name:
             return
         files = alternative_files(self.ctl.project, name)
-        if QMessageBox.question(self, "Delete alternative", f"Delete {len(files)} file(s) of “{name}”? "
-                                "This can be undone until you save.\n\n" + "\n".join(files[:12])) \
-                == QMessageBox.Yes:
+        if ask.confirm(self, "Delete alternative", f"Delete {len(files)} file(s) of “{name}”? "
+                       "This can be undone until you save.\n\n" + "\n".join(files[:12]), "Delete"):
             self.ctl.delete_files(files, f"Delete alternative {name}")
             if self.ctl.alternative == name:
                 self.ctl.set_alternative(None)
@@ -451,7 +450,7 @@ class PreferencesDialog(QDialog):
         self.pref_res.setToolTip("Used when a theme is opened for the first time, only if the theme has that "
                                  "resolution folder; otherwise the theme's first folder is used.")
         lay.addRow("Preferred resolution", self.pref_res)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Save")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addRow(bb)
@@ -484,7 +483,7 @@ class ShortcutsDialog(QDialog):
             ed = QKeySequenceEdit(a.shortcut())
             self.table.setCellWidget(i, 1, ed)
         lay.addWidget(self.table)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Save")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -538,7 +537,7 @@ class BatchRenameDialog(QDialog):
             w.textChanged.connect(self._update)
         for w in (self.lower, self.case):
             w.toggled.connect(self._update)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Rename")
         self.ok = bb.button(QDialogButtonBox.Ok)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)

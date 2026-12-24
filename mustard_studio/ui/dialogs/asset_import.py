@@ -5,12 +5,13 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QSpinBox, QVBoxLayout)
 
 from ...core.assets import ROLE_FORMATS, classify, needs_conversion, suggest_path
 from ...core.constants import ALL_RESOLUTION_NAMES, ASSET_ROLES, MODULES
 from ...preview.assets import decode_image
+from .. import ask
 
 LAUNCH_ITEMS = ["default", "explore", "collection", "history", "apps", "info", "config", "reboot", "shutdown"]
 
@@ -104,7 +105,7 @@ class AssetImportDialog(QDialog):
         form.addRow("File path in theme", self.path)
         lay.addLayout(form)
         lay.addWidget(self.warn)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Import")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)

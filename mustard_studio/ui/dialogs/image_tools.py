@@ -1,4 +1,4 @@
-"""Image Tools: look at one image and edit it. Nothing is written before OK.
+"""Image Tools: look at one image and edit it. Nothing is written before Update Image.
 
 Edits are kept as a list of steps and replayed on the opened image, so undo
 only drops the last step and a JPEG is compressed once, when it is saved.
@@ -19,7 +19,7 @@ from ...core.assets import (ANCHORS, EDITABLE_FORMATS, INTERPOLATIONS, OPAQUE_FO
                             edit_image, encode_image, flatten_image, image_meta)
 from ...core.constants import ALL_RESOLUTION_NAMES
 from ...preview.assets import decode_image
-from .. import theme_colours as tc
+from .. import ask, theme_colours as tc
 from ..icons import icon
 from ..style import Preferences
 from .extras import Segments
@@ -257,7 +257,7 @@ class ImageToolsDialog(QDialog):
         s.addWidget(self.no_tools)
         s.addStretch(1)
         s.addLayout(self._history_row())
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = ask.action_buttons("Update Image")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         s.addWidget(bb)
@@ -638,7 +638,7 @@ class ImageToolsDialog(QDialog):
             lines.append(f"{size} • {m['bytes'] / 1024:.1f} KiB<br>{m['mode']} • "
                          f"{'transparent' if m['alpha'] else 'opaque'} • {m['real_format']}")
         if self.changed():
-            lines.append("<i>Modified. OK saves it.</i>")
+            lines.append("<i>Modified. Update Image saves it.</i>")
         elif self.source:
             lines.append("<i>From the MustardOS default. Edits are saved as a new file in your theme.</i>"
                          if self.source.startswith("<bundled>") else

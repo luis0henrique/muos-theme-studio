@@ -20,6 +20,7 @@ from ...core.layout_adapt import AdaptOptions, AdaptPlan, apply_plan, plan_adapt
 from ...core.resolutions import (CopyPlan, DesignProfile, ImageMismatch, commit_files, design_profile,
                                  detect_resolutions, find_mismatched_images, plan_copy, plan_remove, plan_rename,
                                  pretty, resolution_folders)
+from .. import ask
 from ..tasks import TaskContext
 from ..widgets import free_columns
 
@@ -432,10 +433,9 @@ class ManageResolutionsDialog(QDialog):
             return
         folders = resolution_folders(self.ctl.project)
         choices = [r for r in ALL_RESOLUTION_NAMES if r not in folders]
-        from PySide6.QtWidgets import QInputDialog
-        new, ok = QInputDialog.getItem(self, "Rename resolution",
-                                       f"Rename {inf.name}/ to (only MustardOS resolution names are valid):",
-                                       choices, 0, False)
+        new, ok = ask.item(self, "Rename resolution",
+                           f"Rename {inf.name}/ to (only MustardOS resolution names are valid):",
+                           choices, "Rename")
         if not ok or not new:
             return
         try:
@@ -457,10 +457,9 @@ class ManageResolutionsDialog(QDialog):
         if not inf:
             return
         files = plan_remove(self.ctl.project, inf.name)
-        if QMessageBox.question(self, "Remove resolution",
-                                f"Remove {inf.name}/ and its {len(files)} file(s)? MustardOS will then scale "
-                                "another folder for this screen size. This can be undone until you save.") \
-                != QMessageBox.Yes:
+        if not ask.confirm(self, "Remove resolution",
+                           f"Remove {inf.name}/ and its {len(files)} file(s)? MustardOS will then scale "
+                           "another folder for this screen size. This can be undone until you save.", "Remove"):
             return
         self.ctl.delete_files(files, f"Remove resolution {inf.name}")
         info = self.ctl.project.info

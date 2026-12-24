@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox,
 from ...core import extras
 from ...core.assets import MUSIC_FORMATS, convert_image
 from ...preview.assets import decode_image
+from .. import ask
 from ..media import MusicPlayer, local_file
 from ..theme_colours import set_tone
 from ..widgets import remember_colour
@@ -83,7 +84,7 @@ class Segments(QWidget):
 
 
 def _buttons(dlg: QDialog) -> QDialogButtonBox:
-    bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    bb = ask.action_buttons("Apply")
     bb.accepted.connect(dlg.accept)
     bb.rejected.connect(dlg.reject)
     return bb
