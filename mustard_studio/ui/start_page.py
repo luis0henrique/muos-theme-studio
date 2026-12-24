@@ -17,11 +17,13 @@ from .icons import icon
 from .tasks import TaskStatusWidget
 from .widgets import ElidedLabel
 
-# The start screen's own accent (mustard); the workspace keeps the calm blue one.
+# The start screen is mustard in every interface theme; Dark MuOS takes its colours from here.
 BRAND = {"dark": {"brand": "#e0a53a", "brand_hover": "#ecb550", "brand_pressed": "#c98f28", "on_brand": "#1e1f22",
-                  "tint": "#3a3226", "tint_text": "#e0a53a", "page": "#1e1f22", "card": "#26282c", "row": "#2b2d31"},
+                  "tint": "#3a3226", "tint_text": "#e0a53a", "page": "#1e1f22", "card": "#26282c", "row": "#2b2d31",
+                  "footer": "#26282c"},
          "light": {"brand": "#d99a26", "brand_hover": "#e4a838", "brand_pressed": "#c2871b", "on_brand": "#1f2328",
-                   "tint": "#f6ead2", "tint_text": "#7d5607", "page": "#e3e6ea", "card": "#f5f6f8", "row": "#ffffff"}}
+                   "tint": "#f6ead2", "tint_text": "#7d5607", "page": "#e3e6ea", "card": "#f5f6f8", "row": "#ffffff",
+                   "footer": "#e3e6ea"}}
 KINDS = {".muxthm": ("MUXTHM", "file"), ".zip": ("ZIP", "file-zip"), ".mtsproj": ("PROJECT", "file-description")}
 CARD_MAX = QSize(1240, 780)
 MINIMUM = QSize(900, 500)
@@ -443,5 +445,5 @@ def _stylesheet(c: dict[str, str]) -> str:
               font-weight:bold; }}
 #recent_row[missing="true"] #pill {{ background:{c['button']}; color:{c['muted']}; }}
 #recent_row[missing="true"] #pill[kind="missing"] {{ color:{c['error']}; }}
-#start_footer {{ background:{c['header_bg']}; border-top:1px solid {c['border']}; }}
+#start_footer {{ background:{c['footer']}; border-top:1px solid {c['border']}; }}
 """

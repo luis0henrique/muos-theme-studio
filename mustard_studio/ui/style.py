@@ -1,4 +1,4 @@
-"""Light and dark application palettes and preference storage."""
+"""Application palettes and preference storage."""
 from __future__ import annotations
 
 import json
@@ -11,16 +11,22 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication, QStyleFactory
 
 
-def apply_ui_theme(app: QApplication, mode: str) -> None:
+# Interface themes: stored name -> name shown in the menu and in Preferences. The first one is the default.
+UI_THEMES = {"dark_muos": "Dark MuOS", "dark_blue": "Dark Blue", "light": "Light", "system": "System"}
+DEFAULT_UI_THEME = "dark_muos"
+
+
+def apply_ui_theme(app: QApplication, name: str) -> None:
     """Apply the editor's own look. The MustardOS preview never reads these colours."""
     from . import theme_colours as tc
     app.setStyle(QStyleFactory.create("Fusion"))
-    if mode == "system":
-        tc.set_mode("light" if app.style().standardPalette().color(QPalette.Window).lightness() > 128 else "dark")
+    if name == "system":
+        light = app.style().standardPalette().color(QPalette.Window).lightness() > 128
+        tc.set_theme("light" if light else "dark_blue")
         app.setPalette(app.style().standardPalette())
         app.setStyleSheet("")
         return
-    tc.set_mode(mode)
+    tc.set_theme(name)
     t = tc.table()
     p = QPalette()
     roles = {QPalette.Window: "window", QPalette.WindowText: "text", QPalette.Base: "base",
@@ -150,7 +156,7 @@ QWidget#canvas_header {{ background:{c['header_bg']}; border-bottom:1px solid {c
 class Preferences:
     """Thin wrapper over QSettings with JSON values."""
 
-    DEFAULTS = {"ui_theme": "dark", "autosave_minutes": 0, "recovery_seconds": 30, "grid_size": 10, "snap": True,
+    DEFAULTS = {"ui_theme": DEFAULT_UI_THEME, "autosave_minutes": 0, "recovery_seconds": 30, "grid_size": 10, "snap": True,
                 "bundled_fallback": True, "recent": [], "recent_times": {}, "shortcuts": {}, "colour_presets": []}
 
     def __init__(self):
@@ -172,6 +178,12 @@ class Preferences:
 
     def set(self, key: str, value) -> None:
         self.s.setValue(key, json.dumps(value))
+
+    def ui_theme(self) -> str:
+        """The interface theme, always a key of UI_THEMES. Settings from before Dark MuOS can hold "dark": it was
+        the default then, saved with every change in Preferences, so it means today's default."""
+        name = self.get("ui_theme")
+        return name if name in UI_THEMES else DEFAULT_UI_THEME
 
     # -------------------------------------------------------- recent projects
     MAX_RECENT = 12

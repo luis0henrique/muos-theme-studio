@@ -315,7 +315,7 @@ def test_h_ui_theme_does_not_touch_preview(qtbot, win, grid_dir):
     dark = win.canvas.render_clean_image()
     win._set_ui_theme("light")
     light = win.canvas.render_clean_image()
-    win._set_ui_theme("dark")
+    win._set_ui_theme("dark_muos")
     assert dark == light
 
 

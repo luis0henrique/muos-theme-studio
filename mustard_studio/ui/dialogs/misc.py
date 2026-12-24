@@ -419,8 +419,10 @@ class PreferencesDialog(QDialog):
         self.setWindowTitle("Preferences")
         lay = QFormLayout(self)
         self.ui_theme = QComboBox()
-        self.ui_theme.addItems(["dark", "light", "system"])
-        self.ui_theme.setCurrentText(prefs.get("ui_theme", "dark"))
+        from ..style import UI_THEMES
+        for name, label in UI_THEMES.items():
+            self.ui_theme.addItem(label, name)
+        self.ui_theme.setCurrentIndex(self.ui_theme.findData(prefs.ui_theme()))
         self.autosave = QSpinBox()
         self.autosave.setRange(0, 120)
         self.autosave.setSuffix(" min (0 = off)")
@@ -456,7 +458,7 @@ class PreferencesDialog(QDialog):
         lay.addRow(bb)
 
     def values(self) -> dict:
-        return {"ui_theme": self.ui_theme.currentText(), "autosave_minutes": self.autosave.value(),
+        return {"ui_theme": self.ui_theme.currentData(), "autosave_minutes": self.autosave.value(),
                 "recovery_seconds": self.recovery.value(), "grid_size": self.grid.value(),
                 "snap": self.snap.isChecked(), "bundled_fallback": self.bundled.isChecked(),
                 "preferred_resolution": self.pref_res.currentData()}

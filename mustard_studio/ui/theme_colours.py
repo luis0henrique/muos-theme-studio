@@ -1,15 +1,14 @@
 """Colour tokens for the editor's own interface (never used for the MustardOS preview).
 
-One muted steel-blue accent plus a few semantic colours. Widgets ask for a
-token by name instead of hard-coding colours, and the stylesheet in
-``style.py`` is generated from the same table, so dark and light modes stay
-consistent.
+One accent per theme plus a few semantic colours. Widgets ask for a token by
+name instead of hard-coding colours, and the stylesheet in ``style.py`` is
+generated from the same table, so the interface themes stay consistent.
 """
 from __future__ import annotations
 
 from PySide6.QtGui import QColor
 
-DARK = {
+DARK_BLUE = {
     "window": "#2b2d31", "base": "#1e1f22", "alt_base": "#25272b", "button": "#33363b", "border": "#3d4046",
     "border_strong": "#4a4e55", "text": "#dcdfe4", "text_dim": "#a3a8b0", "muted": "#7d828b",
     "disabled": "#62666e", "hover": "#383b41", "pressed": "#2e3135", "header_bg": "#26282c",
@@ -17,6 +16,14 @@ DARK = {
     "accent_text": "#9db8d6", "on_accent": "#ffffff",
     "success": "#7bae7f", "warning": "#d7a75a", "error": "#d46a6a", "readonly": "#c8a24a",
     "info": "#8fb3d9", "highlight_row": "#6b8fb53c", "object_row": "#7bae7f30", "tooltip": "#3a3d42",
+}
+# The start screen's colours: near-black, its card grey, and mustard. Warnings are orange and read-only is violet
+# here, because their usual amber would look like the accent.
+DARK_MUOS = DARK_BLUE | {
+    "window": "#26282c", "alt_base": "#222327", "header_bg": "#1e1f22",
+    "accent": "#e0a53a", "accent_hover": "#ecb550", "accent_sel": "#4d3e22", "accent_sel_hover": "#5a4928",
+    "accent_text": "#e6b45a", "on_accent": "#1e1f22",
+    "warning": "#ee8a50", "error": "#e06a70", "readonly": "#b3a1d6", "highlight_row": "#e0a53a30",
 }
 LIGHT = {
     "window": "#eef0f3", "base": "#ffffff", "alt_base": "#f5f6f8", "button": "#e4e7eb", "border": "#c9cdd3",
@@ -28,20 +35,23 @@ LIGHT = {
     "info": "#2f6aa8", "highlight_row": "#3f6e9c33", "object_row": "#3d7f4526", "tooltip": "#ffffff",
 }
 
-_mode = "dark"
+TABLES = {"dark_muos": DARK_MUOS, "dark_blue": DARK_BLUE, "light": LIGHT}
+_theme = "dark_muos"
 
 
-def set_mode(mode: str) -> None:
-    global _mode
-    _mode = "light" if mode == "light" else "dark"
+def set_theme(name: str) -> None:
+    """``name`` is a key of TABLES."""
+    global _theme
+    _theme = name
 
 
 def mode() -> str:
-    return _mode
+    """"light" or "dark", whichever theme is in use."""
+    return "light" if _theme == "light" else "dark"
 
 
 def table() -> dict[str, str]:
-    return LIGHT if _mode == "light" else DARK
+    return TABLES[_theme]
 
 
 def hex(name: str) -> str:  # noqa: A001 - short, reads well at call sites
@@ -58,7 +68,7 @@ def colour(name: str) -> QColor:
 
 
 def set_tone(widget, tone: str) -> None:
-    """Semantic text colour through the stylesheet (follows dark/light switches)."""
+    """Semantic text colour through the stylesheet (follows a switch of the interface theme)."""
     if widget.property("tone") == tone:
         return
     widget.setProperty("tone", tone)

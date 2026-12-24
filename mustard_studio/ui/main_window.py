@@ -45,7 +45,7 @@ from .inspector import Inspector
 from .raw_editor import RawEditor
 from .scheme_editor import SchemeEditor
 from .start_page import StartPage
-from .style import Preferences, apply_ui_theme
+from .style import UI_THEMES, Preferences, apply_ui_theme
 from .tasks import TaskManager, TaskStatusWidget
 from .theme_colours import set_tone
 from .validation_panel import ValidationPanel
@@ -68,7 +68,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         install_wheel_guard()             # no accidental value changes while scrolling panels
         self.prefs = Preferences()
-        apply_ui_theme(QApplication.instance(), self.prefs.get("ui_theme", "dark"))    # icons take its colours
+        apply_ui_theme(QApplication.instance(), self.prefs.ui_theme())    # icons take its colours
         self.ctl = ProjectController(self)
         self.tasks = TaskManager(self)
         self.sound = SoundPlayer()
@@ -821,12 +821,13 @@ class MainWindow(QMainWindow):
             panels.addAction(d.toggleViewAction())
         theme_menu = m.addMenu("Interface Theme")
         grp = QActionGroup(self)
-        for mode in ("dark", "light", "system"):
-            a = theme_menu.addAction(mode.capitalize())
+        self._theme_actions = {}
+        for name, label in UI_THEMES.items():
+            a = self._theme_actions[name] = theme_menu.addAction(label)
             a.setCheckable(True)
-            a.setChecked(self.prefs.get("ui_theme", "dark") == mode)
+            a.setChecked(self.prefs.ui_theme() == name)
             grp.addAction(a)
-            a.triggered.connect(lambda _c=False, md=mode: self._set_ui_theme(md))
+            a.triggered.connect(lambda _c=False, n=name: self._set_ui_theme(n))
         m.addAction(self.a_reset_layout)
         m = mb.addMenu("&Project")
         for a in (self.a_settings, self.a_meta, self.a_res, self.a_new_res, self.a_compare_res, self.a_alts):
@@ -1122,10 +1123,7 @@ class MainWindow(QMainWindow):
         self._update_enabled()
 
     def _apply_prefs(self) -> None:
-        apply_ui_theme(QApplication.instance(), self.prefs.get("ui_theme", "dark"))
-        from .icons import clear_cache
-        clear_cache()
-        self._apply_icons()
+        self._show_ui_theme()
         self.ctl.preferred_resolution = str(self.prefs.get("preferred_resolution", "720x720"))
         self.canvas.grid_size = int(self.prefs.get("grid_size", 10))
         self.canvas.snap_enabled = bool(self.prefs.get("snap", True))
@@ -1640,9 +1638,14 @@ class MainWindow(QMainWindow):
         self.scheme.restore_layout(None)
         self.scheme.split.setSizes([self.scheme.sections.sizeHint().width(), 10_000])
 
-    def _set_ui_theme(self, mode: str) -> None:
-        self.prefs.set("ui_theme", mode)
-        apply_ui_theme(QApplication.instance(), mode)
+    def _set_ui_theme(self, name: str) -> None:
+        self.prefs.set("ui_theme", name)
+        self._show_ui_theme()
+
+    def _show_ui_theme(self) -> None:
+        name = self.prefs.ui_theme()
+        self._theme_actions[name].setChecked(True)
+        apply_ui_theme(QApplication.instance(), name)
         from .icons import clear_cache
         clear_cache()
         self._apply_icons()

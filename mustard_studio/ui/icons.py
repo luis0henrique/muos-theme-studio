@@ -3,7 +3,7 @@
 Every icon in the editor comes from here, so one action always has the same
 picture wherever it appears (toolbar, menu, context menu, dialog). The SVGs
 use ``stroke="currentColor"``; it is replaced with a colour from the active
-palette so icons stay readable in the dark and light interface themes.
+palette so icons stay readable in every interface theme.
 """
 from __future__ import annotations
 
