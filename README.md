@@ -1,6 +1,6 @@
 # MuOS Theme Studio
 
-A **unofficial** desktop editor for **MustardOS** themes. Made with Claude, but with manual review of the code and using my (not so great) understanding of Python and PyQt6.
+An **unofficial** desktop editor for **MustardOS** themes. Made with Claude, but with manual review of the code and using my (not so great) understanding of Python and PyQt6.
 
 Disclaimer: **This project is not affiliated with, endorsed by, or associated with MustardOS or its developers.**
 
