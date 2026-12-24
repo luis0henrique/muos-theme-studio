@@ -3,8 +3,8 @@
 ✅ implemented and tested · 🟡 implemented with limitations · ⏳ pending
 
 ## Projects and files
-- ✅ Welcome screen, new-project wizard (official MustardOS-Grid template, resolution selection), open
-  `.muxthm`/`.zip`/folder/`.mtsproj`, recent projects
+- ✅ Start screen in the full window (panels and toolbars appear with a project), new-project wizard (official MustardOS-Grid template, resolution selection), open
+  `.muxthm`/`.zip`/folder/`.mtsproj`, recent projects with type, time, filter, missing-file marks and clean-up
 - ✅ Save, Save As (archive or folder), Save a Copy, Export (`.muxthm`/`.zip`/folder) with verification
 - ✅ Unsaved-changes indicator and protection, crash-recovery snapshots, optional autosave (folder projects)
 - ✅ Safe import: path traversal, symlinks, size and ratio limits; wrapping folders detected and stripped
@@ -22,7 +22,8 @@
 - 🟡 Fidelity limits: see PREVIEW_FIDELITY.md
 - ⏳ Gamepad input (keyboard mapping only); configurable key bindings for preview navigation
 - ✅ On-screen keyboard, item counter, volume and brightness bars, Content Options with paged sections
-- ⏳ Other sub-screens of Configuration/Information; passcode, charging and boot screens
+- ✅ General settings (both pages), Passcode Settings, passcode rollers and the charging screen
+- ⏳ Other sub-screens of Configuration/Information; verbose boot
 
 ## Visual editing
 - ✅ Select, move, resize (handles), nudge (1/10 px), Alt+arrows resize, Shift constrain, snapping (edges,
@@ -106,7 +107,7 @@ Each dialog is one undo step.
   rasterising
 - ✅ Image Tools, opened by double-clicking an image anywhere: replace, flip, rotate, scale (ratio lock), resize
   canvas / crop with an anchor, opacity in percent, undo/redo/revert, zoom from 100 %, checkerboard and plain
-  backgrounds; nothing is written until OK, then one undo step
+  backgrounds; nothing is written until Update Image, then one undo step
 - ✅ Rename (with role-change warning and `active.txt` update), duplicate, move, delete (usage warning),
   batch rename (live count, case-sensitive option, renames that would overwrite a file are skipped)
 - ✅ Font Manager (effective font per screen/area with samples), Glyph Browser (custom vs bundled),
@@ -184,9 +185,10 @@ Each dialog is one undo step.
 - Colour Editor deselection (click again, empty area, Esc, Clear).
 - Scheme Editor and Properties Inspector rows show plain values; the editor and ⋯ button appear on the row under the mouse and the row being
   edited (Enter saves, Esc restores), so long categories and searches open much faster.
-- Compact property names (display only); default rows left blank; synced Write to selectors.
+- Compact property names (display only); default rows left blank; one Write to list, in the toolbar, for every editor.
 - Catalogue samples and catalogue assets sorted in natural alphabetical order.
 - 2606 grid label check (size 0 hides the label), header title off by default as on the device.
 - Validation export (txt, csv, md); freely resizable, remembered columns in every panel and dialog.
 - Device Settings font choice (theme, MustardOS Noto Sans, any font file); navigation sounds in Preview
   mode with mute; cyan centre guide; right-aligned counter and header title drag in the mouse direction.
+- Status bar with the selected element's X, Y, W and H in fixed columns; dialog buttons named after what they do.

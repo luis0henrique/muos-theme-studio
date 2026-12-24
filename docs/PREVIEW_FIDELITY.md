@@ -75,9 +75,11 @@ The header title follows the user's *Header Title* option, off by default (`conf
 | Box art and catalogue | Placeholder box art. Catalogue art follows the device lookup (every format, SVG first, folder name then system name, blank on a miss) in the theme's `catalogue/` folder or `assets.muxzip`. Sample folders use Libretro-style names with their system names; *Device Settings → Sample folders…* uses your own |
 | Menu styles and tilt | Positions, sizes and perspective follow the frontend source; not compared with device screenshots yet. Movement is not animated |
 | User overrides and colour settings | `MUOS/theme/override` and the user's custom colours are outside the theme and not applied |
-| Settings screens | Configuration and Information show the 2606 items; Content Options shows the paged section header (`glyph/section/left` and `right`) and right-hand values. Other sub-screens are not simulated |
+| Settings screens | Configuration and Information show the 2606 items; General and Content Options show the paged section header (`glyph/section/left` and `right`) and right-hand values; Passcode Settings shows its codes and messages. Other sub-screens are not simulated. General leaves out *DPAD Swap Hotkey*, which MustardOS hides on devices with sticks |
 | Keyboard, counter, volume and brightness bars | Previewed (*View → On-screen Keyboard*, *Device Settings → Item counter / Volume/brightness bar*). The counter is always visible (no fade); the bar glyph follows the level |
-| Passcode, charging, verbose boot | Their keys are editable but these screens are not previewed |
+| Passcode | Six rollers at the fixed size and MustardOS font the device uses; they do not animate, and *Check* accepts any code |
+| Charging | Follows `muxcharge.c`: background, wallpaper (tinted by `IMAGE_LIST_RECOLOUR` unless its alpha is 0) and the three labels. The voltage is an example. The screen does not dim or show the booting message |
+| Verbose boot | Its keys are editable but the screen is not previewed |
 
 ## User settings that change rendering
 

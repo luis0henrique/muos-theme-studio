@@ -1,5 +1,17 @@
 # User guide
 
+## The start screen
+
+Without a project the window shows only the menu bar and the start screen; the panels and toolbars appear, laid out as
+you left them, when you create or open a theme.
+
+- **Create New Theme**, or open a packed theme, a theme folder or a project file.
+- **Recent Projects.** Click a row to open it. Pointing at a row shows two buttons: *Show in File Explorer* and *Remove
+  from this list*. A file or folder that no longer exists is greyed and marked *MISSING*; right-click any row for
+  *Remove Missing Items*. *Clear List* empties the list. None of these delete a theme. Themes opened from the system's
+  temporary folder are not listed.
+- **Keyboard.** Tab or the arrow keys move between the rows, Enter opens one, Delete removes it from the list.
+
 ## The workspace
 
 - **Centre: preview canvas.** Rulers sit on the top and left edges. Drag from a ruler to create a guide, and
@@ -7,10 +19,12 @@
 - **Main toolbar.** Open Theme, Save, Export Theme, Preview, Undo, Redo, Validate Theme, Manage Resolutions
   and Manage Alternatives. *New Project* is in the File menu; *Generate Preview Image* is in the Project menu
   (Ctrl+Shift+P).
-- **Preview rows.** The **Resolution** selector, alternative, screen, mock data scenario, and the **Write to**
-  policy for visual edits.
-- **Canvas header.** Edit / Preview mode, zoom out / zoom % / zoom in, Fit, 100 %, a chip describing the active
-  resolution (theme folder, new folder, or *scaled from …*) and the side-by-side resolution comparison.
+- **Preview rows.** The **Resolution** selector, alternative, screen, mock data scenario, and **Write to**, which
+  chooses the file that receives every edit, from the canvas and from the panels: the file that already sets each
+  value, this screen's file, `default.ini`, `global.ini`, `theme.json`, or one file you pick.
+- **Canvas header.** Edit / Preview mode, zoom out / zoom % / zoom in, Fit, 100 %, navigation sounds
+  and the side-by-side resolution comparison. The **Resolution** list says when a resolution is new, or scaled from
+  another folder; rest the mouse on it for the details.
 - **Left docks.** The Project Explorer (files; double-click to open, right-click for actions) and the Asset
   Library (thumbnails; double-click an image for Image Tools).
 - **Right docks.** Properties Inspector (the selected element), Colour Editor (the theme's colours, changed in
@@ -24,8 +38,8 @@
 - **Mouse wheel.** Scrolling over a panel always scrolls the panel. Number fields, drop-downs and sliders only
   react to the wheel after you click into them (or tab to them), so values are never changed by accident.
 - **Bottom docks.** The INI Editor and Validation.
-- **Status bar.** Device and theme resolution, screen and alternative, selection geometry, cursor position,
-  zoom, validation counts and the modified state. Long operations show a message, a compact progress bar and
+- **Status bar.** Mouse position, the selected element with its position (X, Y) and size (W, H), validation counts
+  and the modified state. Long operations show a message, a compact progress bar and
   (when it is safe) a cancel button at the bottom right.
 
 ## Typical workflow
@@ -107,7 +121,7 @@ navigation.
 
 Double-click an image to open it: in the preview (Edit mode), the Properties Inspector thumbnail, Project Explorer,
 Asset Library, Glyph Browser, In-game Overlays, `assets.muxzip` or Validation. An item without a picture opens the
-file chooser instead. Nothing is written until **OK**, which is one undo step in the main window.
+file chooser instead. Nothing is written until **Update Image**, which is one undo step in the main window.
 
 - **Replace…** takes another file and converts it when needed. If an SVG replaces a PNG (or the other way round),
   the file's extension changes with it.
@@ -144,7 +158,7 @@ nothing half-written. Errors are reported in a dialog and the editor returns to 
 ## Boot screens, music, overlays and LEDs
 
 In **Simple**, open the section in *Theme features* and choose **Edit** (or **+ Add** when the theme has none). In
-**Advanced**, double-click the feature, or use the *Tools* menu. Nothing changes until you choose OK, and one Undo
+**Advanced**, double-click the feature, or use the *Tools* menu. Nothing changes until you choose Apply, and one Undo
 takes it all back.
 
 - **Boot and Power Screens**: the picture stays its own size, centred over the background colours.
@@ -166,9 +180,19 @@ example Libretro names such as `Commodore - Amiga`), list them in *Device Settin
 line, optionally as `Folder = System`, and the preview uses them. *Validate Theme* warns about SVG features
 MustardOS can't draw (text, filters, masks, patterns, `<style>`).
 
-*View → On-screen Keyboard* shows the keyboard (arrow keys move the focus; Back closes it). *Device Settings*
+*View → On-screen Keyboard* shows the keyboard. In Preview, arrow keys move the focus, Enter (or a click) types
+the key, Backspace deletes, and Esc or X cancels. The first key of the last row changes between lower case,
+capitals and symbols. *Device Settings*
 can show the item counter and the volume or brightness bar at a chosen level. *Content Options* in the screen
 list shows the paged section header; left/right on the header changes the page.
+
+**General, passcode and charging.** *Configuration → General* opens the General settings: left/right changes the
+page on the top row and the value on the other rows. *Passcode Settings* (last page of General) opens the
+keyboard: a small hexadecimal one for codes, the full one for messages. *Passcode* is the lock screen, where
+MustardOS uses six rollers instead of the keyboard (`[roll]` keys); up/down changes a digit. *Charging* appears on
+the device only when it is plugged in while switched off (`[charging]` keys and `image/wall/muxcharge`). While the
+device is on, charging changes just the battery icon and its colour (`BATTERY_ACTIVE`): tick *Device Settings →
+Charging* to see it.
 
 **Catalogue Names** (*Tools → Catalogue Names…*) checks the names of your system pictures (Folder box/grid
 art). MustardOS finds a picture only when its name matches the SD folder name or the name of the system the
@@ -248,7 +272,7 @@ editing, columns, descriptions and the **⋯** button applies there too.
 - **Markers.** ◆ marks properties of the colour selected in the Colour Editor; ▸ marks properties of the object
   selected on the canvas (including its fonts and glyphs). Categories show ◆N / ▸N counts. Both can be shown at
   once; the tint follows the colour first.
-- **Write to** in the Scheme Editor and in the toolbar are the same setting and stay in step.
+- Edits go to the file chosen in **Write to**, in the toolbar.
 
 ## Colour Editor
 
