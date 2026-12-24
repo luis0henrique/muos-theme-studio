@@ -9,12 +9,13 @@ import html
 
 from PySide6.QtCore import QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush
-from PySide6.QtWidgets import QHeaderView, QLabel, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from ..core.features import GROUPS, PROBLEM, UNUSED, USED, Feature, FeatureState, detect_all, summary
 from ..core.versions import NEWEST
 from . import theme_colours as tc
 from .controller import ProjectController
+from .widgets import free_columns
 
 TONE = {USED: "success", UNUSED: "muted", PROBLEM: "error"}
 LABEL = {USED: "Used", UNUSED: "Not used", PROBLEM: "Problem"}
@@ -50,11 +51,9 @@ class FeaturesPanel(QWidget):
         tc.set_tone(self.summary, "dim")
         lay.addWidget(self.summary)
         self.tree = QTreeWidget()
-        self.tree.setHeaderHidden(True)
-        self.tree.setColumnCount(2)
-        self.tree.header().setStretchLastSection(False)
-        self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.tree.setHeaderLabels(["Feature", "Details"])
+        self._user_cols = False
+        free_columns(self.tree, "features", {0: 180}, on_custom=self._columns_customised)
         self.tree.setIndentation(10)
         self.tree.itemExpanded.connect(lambda it: self._remember(it, True))
         self.tree.itemCollapsed.connect(lambda it: self._remember(it, False))
@@ -113,7 +112,23 @@ class FeaturesPanel(QWidget):
             head.setExpanded(settings.value(f"features/open/{group}", True, type=bool))
         problems = sum(1 for _f, st in self.states if st.status == PROBLEM)
         self.summary.setText(summary(self.states) + (f" · {problems} with a problem" if problems else ""))
+        self._fit_columns()
         self.tree.verticalScrollBar().setValue(scroll)
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._fit_columns()
+
+    def _columns_customised(self, custom: bool) -> None:
+        self._user_cols = custom
+        self._fit_columns()
+
+    def _fit_columns(self) -> None:
+        """Until the user sets the widths, the names get all the space the details do not need."""
+        if not self._user_cols:
+            details = max(self.tree.sizeHintForColumn(1), self.tree.header().sectionSizeHint(1))
+            self.tree.setColumnWidth(0, max(120, self.tree.viewport().width() - details))
+            self.tree.setColumnWidth(1, details)
 
     def _row(self, f: Feature, st: FeatureState) -> QTreeWidgetItem:
         badges = []

@@ -1,170 +1,19 @@
-"""Smaller dialogs: image tools, export, metadata, alternatives, preferences, shortcuts, batch rename."""
+"""Smaller dialogs: export, metadata, alternatives, preferences, shortcuts, batch rename."""
 from __future__ import annotations
 
 import os
+import re
+from collections import Counter
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
+from PySide6.QtGui import QKeySequence
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
                                QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QKeySequenceEdit, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
                                QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QHeaderView)
 
-from ...core.assets import image_meta, transform_image, classify
 from ...core.constants import ALL_RESOLUTION_NAMES
-from ...preview.assets import decode_image
-
-
-# ---------------------------------------------------------------- image tools
-class ImageToolsDialog(QDialog):
-    """Non-destructive until OK: operations are previewed, then written as one undo step."""
-
-    def __init__(self, ctl, rel: str, parent=None):
-        super().__init__(parent)
-        self.ctl, self.rel = ctl, rel
-        self.setWindowTitle(f"Image tools - {rel}")
-        self.original = ctl.project.read_bytes(rel)
-        self.data = self.original
-        lay = QHBoxLayout(self)
-        self.view = QLabel()
-        self.view.setMinimumSize(320, 320)
-        self.view.setAlignment(Qt.AlignCenter)
-        self.view.setStyleSheet("background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #333, stop:1 #444);")
-        lay.addWidget(self.view, 1)
-        side = QVBoxLayout()
-        self.meta = QLabel()
-        self.meta.setWordWrap(True)
-        side.addWidget(self.meta)
-        editable = not rel.lower().endswith(".svg") and rel.rsplit(".", 1)[-1].lower() in (
-            "png", "jpg", "jpeg", "bmp", "gif", "webp")
-        box = QGroupBox("Operations")
-        g = QGridLayout(box)
-        ops = [("Flip horizontal", lambda: self._op("flip_h")), ("Flip vertical", lambda: self._op("flip_v")),
-               ("Rotate 90°", lambda: self._op("rotate", angle=90)),
-               ("Rotate 180°", lambda: self._op("rotate", angle=180))]
-        for i, (label, fn) in enumerate(ops):
-            b = QPushButton(label)
-            b.clicked.connect(fn)
-            b.setEnabled(editable)
-            g.addWidget(b, i // 2, i % 2)
-        side.addWidget(box)
-        rs = QGroupBox("Resize / canvas / crop")
-        f = QFormLayout(rs)
-        self.w, self.h = QSpinBox(), QSpinBox()
-        for s in (self.w, self.h):
-            s.setRange(1, 4096)
-        # Aspect ratio is always preserved: width drives height and vice versa.
-        self.w.valueChanged.connect(self._w_changed)
-        self.h.valueChanged.connect(self._h_changed)
-        from ...core.assets import INTERPOLATIONS
-        self.interp = QComboBox()
-        for k, v in INTERPOLATIONS.items():
-            self.interp.addItem(v, k)
-        self.interp.setCurrentIndex(2)
-        b_resize = QPushButton("Scale")
-        b_resize.setToolTip("Uniform scale; the aspect ratio is kept")
-        b_resize.clicked.connect(lambda: self._op("resize", width=self.w.value(), height=self.h.value(),
-                                                  interpolation=self.interp.currentData()))
-        res = self._resolution_of(rel)
-        b_fit = QPushButton(f"Fit to {res} canvas" if res else "Fit to resolution canvas")
-        b_fit.setToolTip("Scale uniformly to fit inside the screen and centre it on a transparent canvas of exactly "
-                         "the screen size. Nothing is cropped.")
-        b_fit.setEnabled(bool(res))
-        b_fit.clicked.connect(lambda: self._op("fit_canvas", width=int(res.split("x")[0]),
-                                               height=int(res.split("x")[1]), policy="fit",
-                                               interpolation=self.interp.currentData()))
-        b_canvas = QPushButton("Centre on canvas")
-        b_canvas.clicked.connect(lambda: self._op("canvas", width=self.w.value(), height=self.h.value()))
-        self.cx, self.cy = QSpinBox(), QSpinBox()
-        for s in (self.cx, self.cy):
-            s.setRange(0, 4096)
-        b_crop = QPushButton("Crop from X,Y")
-        b_crop.clicked.connect(lambda: self._op("crop", x=self.cx.value(), y=self.cy.value(),
-                                                width=self.w.value(), height=self.h.value()))
-        f.addRow("Width", self.w)
-        f.addRow("Height", self.h)
-        f.addRow("Interpolation", self.interp)
-        f.addRow(b_resize, b_canvas)
-        f.addRow(b_fit)
-        f.addRow("Crop X", self.cx)
-        f.addRow("Crop Y", self.cy)
-        f.addRow(b_crop)
-        rs.setEnabled(editable)
-        side.addWidget(rs)
-        op_box = QGroupBox("Opacity")
-        of = QHBoxLayout(op_box)
-        self.opa = QDoubleSpinBox()
-        self.opa.setRange(0, 1)
-        self.opa.setSingleStep(0.05)
-        self.opa.setValue(1.0)
-        b_opa = QPushButton("Apply")
-        b_opa.clicked.connect(lambda: self._op("opacity", factor=self.opa.value()))
-        of.addWidget(self.opa)
-        of.addWidget(b_opa)
-        op_box.setEnabled(editable)
-        side.addWidget(op_box)
-        reset = QPushButton("Revert to original")
-        reset.clicked.connect(self._reset)
-        side.addWidget(reset)
-        side.addStretch(1)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.accepted.connect(self.accept)
-        bb.rejected.connect(self.reject)
-        side.addWidget(bb)
-        lay.addLayout(side)
-        self._refresh(True)
-
-    @staticmethod
-    def _resolution_of(rel: str) -> str:
-        top = rel.split("/", 1)[0]
-        return top if top in ALL_RESOLUTION_NAMES else ""
-
-    def _w_changed(self, v: int) -> None:
-        if getattr(self, "_aspect", None):
-            self.h.blockSignals(True)
-            self.h.setValue(max(1, round(v / self._aspect)))
-            self.h.blockSignals(False)
-
-    def _h_changed(self, v: int) -> None:
-        if getattr(self, "_aspect", None):
-            self.w.blockSignals(True)
-            self.w.setValue(max(1, round(v * self._aspect)))
-            self.w.blockSignals(False)
-
-    def _op(self, op, **kw) -> None:
-        try:
-            self.data = transform_image(self.data, op, **kw)
-        except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "Image tools", str(exc))
-        self._refresh(True)
-
-    def _reset(self) -> None:
-        self.data = self.original
-        self._refresh(True)
-
-    def _refresh(self, update_size: bool) -> None:
-        img = decode_image(self.data, self.rel, (512, 512))
-        if img is not None:
-            self.view.setPixmap(QPixmap.fromImage(img).scaled(self.view.width() - 10, self.view.height() - 10,
-                                                              Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        m = image_meta(self.data, self.rel)
-        info = classify(self.rel)
-        txt = [f"<b>{self.rel}</b>", info.describe(), f"{m['bytes'] / 1024:.1f} KiB"]
-        if "width" in m:
-            txt.append(f"{m['width']}×{m['height']} • {m.get('mode')} • "
-                       f"{'transparent' if m.get('alpha') else 'opaque'} • {m.get('real_format')}")
-            if update_size:
-                self._aspect = m["width"] / max(1, m["height"])
-                self.w.blockSignals(True)
-                self.w.setValue(m["width"])
-                self.w.blockSignals(False)
-                self.h.setValue(m["height"])
-        if self.data != self.original:
-            txt.append("<i>Modified (applied when you press OK; undoable)</i>")
-        self.meta.setText("<br>".join(txt))
-
-    def changed(self) -> bool:
-        return self.data != self.original
+from ..widgets import BadgeDelegate
 
 
 # --------------------------------------------------------------------- export
@@ -409,6 +258,7 @@ class AlternativesDialog(QDialog):
         body = QHBoxLayout()
         self.list = QListWidget()
         self.list.setUniformItemSizes(True)
+        self.list.setItemDelegate(BadgeDelegate(self.list))
         self.list.currentItemChanged.connect(lambda *_a: self._update_buttons())
         self.list.itemDoubleClicked.connect(lambda *_a: self._preview())
         body.addWidget(self.list, 1)
@@ -453,14 +303,13 @@ class AlternativesDialog(QDialog):
         r = self.ctl.resolver
         active = r.active_alternative()
         for name, kind in r.list_alternatives():
-            tags = []
-            if name == active:
-                tags.append("default")
+            tags = [("Default", "accent_text")] if name == active else []
             if name == r.alternative:
-                tags.append("previewing")
-            it = QListWidgetItem(icon(self.KIND_ICON.get(kind, "file")), name + (f"   ({', '.join(tags)})"
-                                                                                 if tags else ""))
+                tags.append(("Previewing", "success"))
+            it = QListWidgetItem(icon(self.KIND_ICON.get(kind, "file")), name)
             it.setData(Qt.UserRole, (name, kind))
+            it.setData(BadgeDelegate.ROLE, tags)
+            it.setData(Qt.AccessibleTextRole, ", ".join([name] + [t for t, _tone in tags]))
             if name == active:
                 f = it.font()
                 f.setBold(True)
@@ -623,7 +472,8 @@ class ShortcutsDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.addWidget(QLabel("Double-click a shortcut to change it. Canvas: arrows nudge 1px, Shift+arrows 10px, "
                              "Alt+arrows resize, Shift-drag constrains, Ctrl-drag disables snapping, middle/Alt-drag "
-                             "pans. Preview mode: arrows, Enter/A, Esc/Backspace/B, Space = help."))
+                             "pans. Preview mode: arrows, Enter/A, Esc/Backspace/B or right-click = back, "
+                             "Space = help."))
         self.table = QTableWidget(len(actions), 2)
         self.table.setHorizontalHeaderLabels(["Command", "Shortcut"])
         from ..widgets import free_columns
@@ -650,9 +500,12 @@ class ShortcutsDialog(QDialog):
 
 # --------------------------------------------------------------- batch rename
 class BatchRenameDialog(QDialog):
-    def __init__(self, files: list[str], parent=None):
+    """Rename many files at once, with a live preview. Renames that would overwrite a file are listed but skipped."""
+
+    def __init__(self, files: list[str], parent=None, existing: list[str] | None = None):
         super().__init__(parent)
         self.files = files
+        self.existing = list(files if existing is None else existing)
         self.setWindowTitle("Batch Rename")
         self.setMinimumSize(620, 420)
         lay = QVBoxLayout(self)
@@ -660,38 +513,81 @@ class BatchRenameDialog(QDialog):
         self.find = QLineEdit()
         self.repl = QLineEdit()
         self.lower = QCheckBox("Lower-case file names")
+        self.case = QCheckBox("Case-sensitive")
+        self.case.setToolTip("Find only text with the same capital and small letters")
+        self.case.setChecked(True)
         form.addRow("Find (in file name)", self.find)
         form.addRow("Replace with", self.repl)
-        form.addRow(self.lower)
+        checks = QHBoxLayout()
+        checks.setSpacing(16)
+        checks.addWidget(self.lower)
+        checks.addWidget(self.case)
+        checks.addStretch(1)
+        form.addRow(checks)
         lay.addLayout(form)
         self.preview = QTableWidget(0, 2)
         self.preview.setHorizontalHeaderLabels(["Current", "New"])
+        self.preview.setEditTriggers(QTableWidget.NoEditTriggers)
         from ..widgets import free_columns
         free_columns(self.preview, "batch_rename", {0: 300})
         lay.addWidget(self.preview, 1)
+        self.count = QLabel()
+        self.count.setProperty("tone", "dim")
+        lay.addWidget(self.count)
         for w in (self.find, self.repl):
             w.textChanged.connect(self._update)
-        self.lower.toggled.connect(self._update)
+        for w in (self.lower, self.case):
+            w.toggled.connect(self._update)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.ok = bb.button(QDialogButtonBox.Ok)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
         self._update()
 
-    def mapping(self) -> dict[str, str]:
-        out = {}
+    def plan(self) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
+        """({old path: new path}, {old path: (new path, why it is skipped)})."""
+        wanted, bad = {}, set()
+        find, repl = self.find.text(), self.repl.text()
+        pattern = re.compile(re.escape(find), 0 if self.case.isChecked() else re.IGNORECASE)
         for f in self.files:
             d, _, n = f.rpartition("/")
-            new = n.replace(self.find.text(), self.repl.text()) if self.find.text() else n
+            new = pattern.sub(lambda _m: repl, n) if find else n
             if self.lower.isChecked():
                 new = new.lower()
             if new != n:
-                out[f] = f"{d}/{new}" if d else new
-        return out
+                wanted[f] = f"{d}/{new}" if d else new
+                if not new.strip(". ") or new[-1] in ". " or re.search(r'[\\/:*?"<>|]', new):
+                    bad.add(f)
+        taken = {f.lower() for f in self.existing}
+        targets = Counter(new.lower() for new in wanted.values())
+        good, skipped = {}, {}
+        for old, new in wanted.items():
+            if old in bad:
+                skipped[old] = (new, "not a valid file name")
+            elif targets[new.lower()] > 1:
+                skipped[old] = (new, "same name as another file here")
+            elif new.lower() != old.lower() and new.lower() in taken:
+                skipped[old] = (new, "already exists")
+            else:
+                good[old] = new
+        return good, skipped
+
+    def mapping(self) -> dict[str, str]:
+        return self.plan()[0]
 
     def _update(self) -> None:
-        m = self.mapping()
-        self.preview.setRowCount(len(m))
-        for i, (a, b) in enumerate(m.items()):
-            self.preview.setItem(i, 0, QTableWidgetItem(a))
-            self.preview.setItem(i, 1, QTableWidgetItem(b))
+        from .. import theme_colours as tc
+        good, skipped = self.plan()
+        self.preview.setRowCount(len(good) + len(skipped))
+        rows = [(a, b, "") for a, b in good.items()] + [(a, b, why) for a, (b, why) in skipped.items()]
+        for i, (a, b, why) in enumerate(rows):
+            cells = QTableWidgetItem(a), QTableWidgetItem(f"Skipped, {why}: {b}" if why else b)
+            for col, cell in enumerate(cells):
+                if why:
+                    cell.setForeground(tc.colour("warning" if col else "muted"))
+                self.preview.setItem(i, col, cell)
+        n = len(good)
+        text = f"{n} file{'' if n == 1 else 's'} will be renamed" if n or skipped else "No file names match"
+        self.count.setText(text + (f" · {len(skipped)} skipped" if skipped else ""))
+        self.ok.setEnabled(n > 0)

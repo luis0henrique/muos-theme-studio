@@ -44,6 +44,18 @@ ACTION_ICONS = {
     "act_mustardosthemedocsonline": "world-www", "act_keyboardshortcuts": "keyboard", "act_about": "info-circle",
 }
 
+# Actions that also show their icon inside a menu: the frequent ones and the main tools. The others are text only
+# there, which keeps the left column free for checkmarks; a toolbar still shows their icon.
+# Right-click menus follow the same rule: an icon for the main actions, none for rename, duplicate, locate...
+MENU_ICONS = {
+    "act_newproject", "act_openproject", "act_opentheme", "act_save", "act_exporttheme", "act_importassets",
+    "act_undo", "act_redo", "act_cutfile", "act_copyproperties", "act_pasteproperties", "act_deletefile",
+    "act_preferences", "act_zoomin", "act_zoomout", "act_fittowindow", "act_actualsize100", "act_previewmode",
+    "act_resetworkspacelayout", "act_projectsettings", "act_validatetheme", "act_generatepreviewimage",
+    "act_assetmanager", "act_schemeeditor", "act_fontmanager", "act_glyphbrowser", "act_coloureditor",
+    "act_documentation",
+}
+
 # Names for actions that are not QActions (context menus, dialog buttons).
 OPEN = "file-code"
 RENAME = "cursor-text"
@@ -107,6 +119,7 @@ def apply_action_icons(actions) -> None:
         name = ACTION_ICONS.get(a.objectName())
         if name:
             a.setIcon(icon(name))
+            a.setIconVisibleInMenu(a.objectName() in MENU_ICONS)
 
 
 def missing_action_icons(actions) -> list[str]:

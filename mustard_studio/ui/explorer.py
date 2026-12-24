@@ -198,9 +198,9 @@ class ProjectExplorer(QWidget):
         m = QMenu(self)
         if rel:
             m.addAction(icon(icons.OPEN), "Open", lambda: self.openFile.emit(rel))
-            m.addAction(icon(icons.RENAME), "Rename…", lambda: self.renameRequested.emit(rel))
-            m.addAction(icon(icons.EXPORT), "Export file…", lambda: self.exportFile.emit(rel))
-            m.addAction(icon(icons.REVEAL), "Show in system file manager", lambda: self.revealRequested.emit(rel))
+            m.addAction("Rename…", lambda: self.renameRequested.emit(rel))
+            m.addAction("Export file…", lambda: self.exportFile.emit(rel))
+            m.addAction("Show in system file manager", lambda: self.revealRequested.emit(rel))
             m.addSeparator()
             sel = self.selected_paths() or [rel]
             m.addAction(icon(icons.DELETE), f"Delete {len(sel)} file(s)…", lambda: self.deleteRequested.emit(sel))

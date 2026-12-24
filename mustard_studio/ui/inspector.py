@@ -1,7 +1,7 @@
 """Properties Inspector: contextual properties for the selected preview element."""
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QRectF, Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton, QSpinBox,
                                QVBoxLayout, QWidget)
@@ -22,6 +22,7 @@ def _binding_text(b) -> str:
 
 class Inspector(QWidget):
     replaceAsset = Signal(object)        # Element
+    editAsset = Signal(object)           # Element
     locateFile = Signal(str)
     geometryEdited = Signal(object, object)   # Element, QRectF
 
@@ -67,6 +68,8 @@ class Inspector(QWidget):
         self.thumb.setFixedSize(72, 72)
         self.thumb.setAlignment(Qt.AlignCenter)
         self.thumb.setProperty("role", "thumb")
+        self.thumb.setToolTip("Double-click to open in Image Tools")
+        self.thumb.installEventFilter(self)
         self.asset_label = QLabel("")
         self.asset_label.setWordWrap(True)
         row.addWidget(self.thumb)
@@ -90,7 +93,7 @@ class Inspector(QWidget):
         self.hide_check.toggled.connect(self._toggle_hidden)
         lay.addWidget(self.hide_check)
 
-        self.props = PropertyPanel(ctl, ordered_view=False)
+        self.props = PropertyPanel(ctl, ordered_view=False, columns_key="inspector")
         lay.addWidget(self.props, 1)
 
         ctl.selectionChanged.connect(self._on_selection)
@@ -98,6 +101,12 @@ class Inspector(QWidget):
         self._block = False
         self._current_id = None
         self._on_selection(None)
+
+    def eventFilter(self, obj, e) -> bool:  # noqa: N802
+        if obj is self.thumb and e.type() == QEvent.MouseButtonDblClick and self.ctl.selected:
+            self.editAsset.emit(self.ctl.selected)
+            return True
+        return super().eventFilter(obj, e)
 
     def _on_selection(self, el) -> None:
         if self.ctl.live and el is not None and el.id == self._current_id:

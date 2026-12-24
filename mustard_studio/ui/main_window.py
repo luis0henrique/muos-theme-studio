@@ -10,12 +10,12 @@ from pathlib import Path
 from PySide6.QtCore import QByteArray, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QImage
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QFileDialog, QFormLayout, QTabWidget,
-                               QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu,
-                               QMessageBox, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QToolBar, QVBoxLayout,
+                               QHBoxLayout, QInputDialog, QLabel, QLayout, QListWidget, QListWidgetItem, QMainWindow,
+                               QMenu, QMessageBox, QPushButton, QSizePolicy, QSplitter, QStackedWidget, QToolBar, QVBoxLayout,
                                QWidget)
 
 from .. import __version__
-from ..core.assets import classify
+from ..core.assets import IMAGE_EXTS, classify
 from ..core.constants import CATALOGUE_FORMATS, MODULES
 from ..core.resolutions import detect_resolutions, pretty
 from ..core.export import ExportOptions, export_theme
@@ -26,7 +26,8 @@ from .asset_library import AssetLibrary
 from .canvas import PreviewCanvas
 from .controller import ProjectController
 from .dialogs.asset_import import AssetImportDialog
-from .dialogs.misc import (AlternativesDialog, BatchRenameDialog, ExportDialog, ImageToolsDialog, MetadataDialog,
+from .dialogs.image_tools import ImageToolsDialog
+from .dialogs.misc import (AlternativesDialog, BatchRenameDialog, ExportDialog, MetadataDialog,
                            PreferencesDialog, ShortcutsDialog)
 from .dialogs.new_project import NewProjectDialog
 from .dialogs.tools import (FontManagerDialog, GlyphBrowserDialog, MuxzipDialog,
@@ -51,9 +52,9 @@ from .simple import ScreenPanel, SimpleSidebar
 DOCS_ONLINE = "https://muos.dev/themes/structure"
 LAYOUT_VERSION = 4
 DOCK_MIN_WIDTH = 160          # docks can be narrowed this far; their contents wrap or scroll
-DOCK_ICONS = {"dock_explorer": "folder", "dock_assets": "library-photo", "dock_inspector": "adjustments",
-              "dock_colours": "color-swatch", "dock_scheme": "list-details", "dock_raw": "file-code",
-              "dock_validation": "circle-check", "dock_device": "settings"}
+# Qt's standard keys for these are names of special keyboard keys on Windows ("Settings", "Exit"), which the menu
+# would show as if they were shortcuts. Older settings files can still hold them.
+SPECIAL_KEY_NAMES = {"Settings", "Exit"}
 SCREENS = ["muxlaunch", "muxplore", "muxcollect", "muxhistory", "muxapp", "muxinfo", "muxconfig", "muxoption"]
 
 
@@ -110,11 +111,12 @@ class MainWindow(QMainWindow):
         super().__init__()
         install_wheel_guard()             # no accidental value changes while scrolling panels
         self.prefs = Preferences()
+        apply_ui_theme(QApplication.instance(), self.prefs.get("ui_theme", "dark"))    # icons take its colours
         self.ctl = ProjectController(self)
         self.tasks = TaskManager(self)
         self.sound = SoundPlayer()
         self.setWindowTitle("MustardOS Theme Studio")
-        self.resize(1500, 940)
+        self._fit_to_screen(1500, 940)
         self.setDockNestingEnabled(True)
         self._build_central()
         self._build_docks()
@@ -129,7 +131,7 @@ class MainWindow(QMainWindow):
         self._default_state = self.saveState()
         geo = self.prefs.s.value("geometry")
         if isinstance(geo, QByteArray):
-            self.restoreGeometry(geo)
+            self.restoreGeometry(geo)          # Qt keeps this one on the screen by itself
         if self.prefs.get("layout_version", 0) == LAYOUT_VERSION:
             self.scheme.restore_layout(self.prefs.get("scheme_layout", None))
         self.workspace = ""
@@ -142,6 +144,14 @@ class MainWindow(QMainWindow):
         self._restart_timers()
         self._update_enabled()
         QTimer.singleShot(200, self._offer_recovery)
+
+    def _fit_to_screen(self, width: int, height: int) -> None:
+        """Resize the window, but never beyond the usable screen area (title bar and borders included)."""
+        area = self.screen().availableGeometry()
+        frame = self.frameGeometry().size() - self.size()
+        # before the window is first shown Qt does not know its frame yet: reserve a usual title bar
+        self.resize(min(width, area.width() - max(frame.width(), 16)),
+                    min(height, area.height() - max(frame.height(), 40)))
 
     # ================================================================== build
     def _build_central(self) -> None:
@@ -243,6 +253,15 @@ class MainWindow(QMainWindow):
 
     def set_workspace(self, workspace: str, save: bool = True) -> None:
         """Simple (screens, features, layout switcher) or Advanced (every panel). Each keeps its own layout."""
+        # Halfway through a switch the panels of both workspaces are shown. Their combined minimum height must
+        # not reach the window: it would grow past the screen (QWindowsWindow::setGeometry warning).
+        self.layout().setSizeConstraint(QLayout.SetNoConstraint)
+        try:
+            self._switch_workspace(workspace, save)
+        finally:
+            self.layout().setSizeConstraint(QLayout.SetDefaultConstraint)
+
+    def _switch_workspace(self, workspace: str, save: bool) -> None:
         workspace = "advanced" if workspace == "advanced" else "simple"
         if save and self.workspace:
             self.prefs.s.setValue(self._state_key(self.workspace), self.saveState())
@@ -645,7 +664,7 @@ class MainWindow(QMainWindow):
         self.a_export = A("&Export Theme…", self.export, "Ctrl+E")
         self.a_import = A("&Import Assets…", lambda: self.import_assets(), "Ctrl+I")
         self.a_close = A("&Close Project", self.close_project, QKeySequence.Close)
-        self.a_exit = A("E&xit", self.close, QKeySequence.Quit)
+        self.a_exit = A("E&xit", self.close, "Ctrl+Q")
         # Plain "Undo"/"Redo" labels; the tooltip names the step (createUndoAction would put it in the label).
         self.a_undo = A("&Undo", self.ctl.undo.undo, QKeySequence.Undo, name="act_undo")
         self.a_redo = A("&Redo", self.ctl.undo.redo, QKeySequence.Redo, name="act_redo")
@@ -660,7 +679,7 @@ class MainWindow(QMainWindow):
         self.a_delete = A("&Delete File", self.delete_selected, QKeySequence.Delete)
         self.a_rename = A("Re&name File…", self.rename_selected, "F2")
         self.a_select_all = A("Select &All Files", lambda: self.explorer.view.selectAll(), QKeySequence.SelectAll)
-        self.a_prefs = A("Pre&ferences…", self.preferences, QKeySequence.Preferences)
+        self.a_prefs = A("Pre&ferences…", self.preferences, "Ctrl+,")
         self.a_zoom_in = A("Zoom &In", lambda: self.canvas.set_zoom(self.canvas.zoom * 1.25), QKeySequence.ZoomIn)
         self.a_zoom_out = A("Zoom &Out", lambda: self.canvas.set_zoom(self.canvas.zoom / 1.25), QKeySequence.ZoomOut)
         self.a_fit = A("&Fit to Window", self.canvas.fit_to_window, "Ctrl+0")
@@ -719,7 +738,7 @@ class MainWindow(QMainWindow):
         self.a_reload = A("&Reload Files from Disk", lambda: self.reload_from_disk(), "Ctrl+Alt+R",
                           tip="Pick up pictures, fonts and other files changed outside the editor (unsaved edits are "
                               "kept)")
-        self.a_keyboard = A("On-screen &Keyboard", self.toggle_keyboard,
+        self.a_keyboard = A("On-screen &Keyboard", self.toggle_keyboard, checkable=True,
                             tip="Show or hide the on-screen keyboard ([keyboard] keys), as when naming a collection")
         self.a_catnames = A("&Catalogue Names…", self.catalogue_names,
                             tip="Check that the Folder pictures are named the way MustardOS recognises, and rename them")
@@ -738,7 +757,7 @@ class MainWindow(QMainWindow):
             a.blockSignals(False)
         custom = self.prefs.get("shortcuts", {})
         for a in self.all_actions:
-            if a.objectName() in custom:
+            if a.objectName() in custom and custom[a.objectName()] not in SPECIAL_KEY_NAMES:
                 a.setShortcut(QKeySequence(custom[a.objectName()]))
 
     def _build_menus(self) -> None:
@@ -758,6 +777,8 @@ class MainWindow(QMainWindow):
         m.addAction(self.a_close)
         m.addAction(self.a_exit)
         m = mb.addMenu("&Edit")
+        m.aboutToShow.connect(self._edit_menu_state)
+        m.aboutToHide.connect(self._update_enabled)
         for a in (self.a_undo, self.a_redo):
             m.addAction(a)
         m.addSeparator()
@@ -767,6 +788,8 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction(self.a_prefs)
         m = mb.addMenu("&View")
+        m.aboutToShow.connect(self._view_menu_state)
+        m.aboutToHide.connect(self._update_enabled)
         for a in (self.a_zoom_in, self.a_zoom_out, self.a_fit, self.a_actual):
             m.addAction(a)
         m.addSeparator()
@@ -912,10 +935,6 @@ class MainWindow(QMainWindow):
     def _apply_icons(self) -> None:
         """All action icons come from the central registry (icons.ACTION_ICONS)."""
         apply_action_icons(self.all_actions)
-        for d in self._docks():
-            name = DOCK_ICONS.get(d.objectName())
-            if name:
-                d.toggleViewAction().setIcon(icon(name))
         if hasattr(self, "_hdr_buttons"):
             for btn, name in self._hdr_buttons:
                 btn.setIcon(icon(name))
@@ -930,7 +949,6 @@ class MainWindow(QMainWindow):
         from .icons import ICON_DIR
         off = "volume-off" if (ICON_DIR / "volume-off.svg").exists() else "volume"   # older icon sets
         ic = icon("volume") if on else icon(off)
-        a.setIcon(ic)
         a.setIconText("Sounds on" if on else "Muted")
         a.setToolTip(("Navigation sounds are on: the theme's sound/*.wav files play in Preview mode. Click to mute."
                       if on else "Navigation sounds are muted. Click to hear the theme's sounds in Preview mode."))
@@ -967,7 +985,8 @@ class MainWindow(QMainWindow):
         self.btn_preview = QToolButton()
         self.btn_preview.setText("Preview")
         for b, ic, tip in ((self.btn_edit, "pencil", "Editing Mode: select, move and resize elements"),
-                           (self.btn_preview, "eye", "Preview Mode: navigate the interface like on the device (F5)")):
+                           (self.btn_preview, "eye", "Preview Mode: navigate the interface like on the device (F5). "
+                            "Right-click goes back")):
             b.setCheckable(True)
             b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             b.setToolTip(tip)
@@ -1063,6 +1082,7 @@ class MainWindow(QMainWindow):
         self.canvas.assetDropped.connect(self._asset_dropped)
         self.canvas.requestContext.connect(self._canvas_context)
         self.inspector.replaceAsset.connect(self.replace_element_asset)
+        self.inspector.editAsset.connect(self.edit_element_image)
         self.inspector.locateFile.connect(self._locate)
         self.colours.highlightChanged.connect(self.scheme.highlight)
         c.selectionChanged.connect(lambda el: self.scheme.show_object(self._object_keys(el)))
@@ -1523,7 +1543,7 @@ class MainWindow(QMainWindow):
             self.s_device.setText("")
             self.s_screen.setText("")
             return
-        self.a_random.setEnabled(r.value(self.ctl.module, "misc", "RANDOM_BACKGROUND", 0) == 1)
+        self._update_preview_actions()
         ch = r.choice
         scaled = "" if ch.scale_x == 1 and ch.scale_y == 1 else f" (scaled ×{min(ch.scale_x, ch.scale_y):.2f})"
         self.s_device.setText(f"{r.device_w}×{r.device_h} → theme {ch.dim}{scaled}")
@@ -1552,6 +1572,11 @@ class MainWindow(QMainWindow):
         self.a_mode.blockSignals(False)
         (self.btn_preview if mode == "preview" else self.btn_edit).setChecked(True)
         self.canvas.setFocus()
+        if mode == "preview":
+            self.statusBar().showMessage("Preview: arrows move, Enter opens, Esc or right-click goes back, "
+                                         "Space shows help", 6000)
+        else:
+            self.statusBar().clearMessage()
 
     def _cursor_moved(self, pt) -> None:
         self.s_pos.setText("" if pt is None else f"x {pt.x():.0f}  y {pt.y():.0f}")
@@ -1585,6 +1610,37 @@ class MainWindow(QMainWindow):
             else:
                 a.setEnabled(has)
         self._update_undo_actions()
+        self._update_preview_actions()
+
+    def _update_preview_actions(self) -> None:
+        """Actions that depend on what the preview shows."""
+        r = self.ctl.resolver
+        ready = r is not None and not self.tasks.busy
+        self.a_random.setEnabled(ready and r.value(self.ctl.module, "misc", "RANDOM_BACKGROUND", 0) == 1)
+        overlay = self.ctl.nav.overlay
+        self.a_keyboard.setChecked(bool(overlay and overlay.kind == "keyboard"))
+
+    # While their menu is open, commands that would do nothing are greyed out. They are enabled again when it
+    # closes, because a disabled action would also ignore its shortcut after the selection has changed.
+    def _edit_menu_state(self) -> None:
+        self.a_copy.setEnabled(self.a_copy.isEnabled() and self._can_copy(self.ctl.selected))
+        self.a_paste.setEnabled(self.a_paste.isEnabled() and self._can_paste(self.ctl.selected))
+        files = bool(self._selected_files())
+        for a in (self.a_cut, self.a_dup, self.a_rename):
+            a.setEnabled(a.isEnabled() and files)
+        self.a_delete.setEnabled(self.a_delete.isEnabled() and files and not self.canvas.hasFocus())
+
+    def _view_menu_state(self) -> None:
+        info = self.ctl.project.info if self.ctl.project else None
+        self.a_clear_guides.setEnabled(self.a_clear_guides.isEnabled()
+                                       and bool(info and (info.guides_h or info.guides_v)))
+
+    def _can_copy(self, el) -> bool:
+        return bool(el and el.all_keys())
+
+    def _can_paste(self, el) -> bool:
+        data = getattr(self, "_clipboard_props", None)
+        return bool(el and data and data["kind"] == el.kind)
 
     def _show_dock(self, d: QDockWidget) -> None:
         d.show()
@@ -1634,28 +1690,14 @@ class MainWindow(QMainWindow):
             self._open_in_raw(rel)
         elif ext == "wav":
             self._play(rel)
-        elif classify(rel).role != "other" or ext in ("png", "jpg", "jpeg", "bmp", "svg", "gif", "webp"):
-            self.image_tools(rel)
         else:
-            self.statusBar().showMessage(f"No editor for {rel} (the file is preserved as-is)", 4000)
+            self.image_tools(rel)
 
     def _open_issue(self, rel: str, section: str = "", key: str = "", line: int = 0) -> None:
-        """Validation double-click: images get replace/edit choices, text files open in the INI editor."""
+        """Validation double-click: images open in Image Tools, text files in the INI editor."""
         if rel.lower().endswith((".png", ".bmp", ".jpg", ".jpeg", ".webp", ".gif")) and self.ctl.project.exists(rel):
-            box = QMessageBox(QMessageBox.Question, "Image", f"{rel}\n\nThe file is never resized automatically. "
-                              "Replace it with a version made for this resolution, or open the image tools.",
-                              parent=self)
-            b_rep = box.addButton("Replace…", QMessageBox.AcceptRole)
-            b_edit = box.addButton("Image Tools…", QMessageBox.ActionRole)
-            b_loc = box.addButton("Locate", QMessageBox.ActionRole)
-            box.addButton(QMessageBox.Cancel)
-            box.exec()
-            if box.clickedButton() is b_rep:
-                self.replace_asset_path(rel)
-            elif box.clickedButton() is b_edit:
-                self.image_tools(rel)
-            elif box.clickedButton() is b_loc:
-                self._locate(rel)
+            self.explorer.select_path(rel)
+            self.image_tools(rel)
             return
         self._open_in_raw(rel, section, key, line)
 
@@ -1738,15 +1780,20 @@ class MainWindow(QMainWindow):
     def _asset_dropped(self, el, paths) -> None:
         self._replace_for_element(el, paths)
 
-    def _replace_for_element(self, el, paths) -> None:
+    @staticmethod
+    def _element_target(el, ext: str) -> str:
+        """The theme file a new picture for el goes to; ext is the format of that picture."""
         target = el.asset_ref if el.asset_ref and not el.asset_ref.startswith("<") else el.asset_target
         tgt = el.asset_target or ""
         if tgt.startswith("catalogue/"):
             # a catalogue cell showing default.* gets its own file; keep the dropped format when MustardOS reads it
             own = tgt.rsplit("/", 1)[-1].rsplit(".", 1)[0].lower()
             if not el.asset_ref or el.asset_ref.rsplit("/", 1)[-1].rsplit(".", 1)[0].lower() != own:
-                ext = Path(paths[0]).suffix.lower().lstrip(".")
                 target = tgt.rsplit(".", 1)[0] + "." + (ext if ext in CATALOGUE_FORMATS else "png")
+        return target or ""
+
+    def _replace_for_element(self, el, paths) -> None:
+        target = self._element_target(el, Path(paths[0]).suffix.lower().lstrip("."))
         if not target:
             QMessageBox.information(self, "Replace", "This element has no replaceable resource.")
             return
@@ -1758,13 +1805,35 @@ class MainWindow(QMainWindow):
         if f:
             self._import_one(Path(f), role=role, module=module, element=element, resolution=resolution, target=rel)
 
-    def image_tools(self, rel: str) -> None:
-        if rel.lower().endswith(".wav"):
+    def image_tools(self, rel: str, source: str = "", parent=None) -> None:
+        """Open an image in Image Tools. source: the file shown now, when rel would be a new file in the theme."""
+        ext = rel.rsplit(".", 1)[-1].lower()
+        if ext == "wav":
             self._play(rel)
             return
-        dlg = ImageToolsDialog(self.ctl, rel, self)
+        if ext not in IMAGE_EXTS:
+            self.statusBar().showMessage(f"No editor for {rel} (the file is preserved as-is)", 4000)
+            return
+        proj = self.ctl.project
+        if source:
+            src_ext = source.rsplit(".", 1)[-1].lower()
+            if src_ext != ext:                    # start with the format of the picture that is being copied
+                rel = f"{rel.rsplit('.', 1)[0]}.{src_ext}"
+            data = self.ctl.resolver.read_ref(source)
+        else:
+            data = proj.read_bytes(rel)
+        dlg = ImageToolsDialog(rel, data, parent or self, source, taken=lambda f: bool(proj.find_nocase(f)))
         if dlg.exec() and dlg.changed():
-            self.ctl.write_file(rel, dlg.data, f"Edit image {rel}")
+            self.ctl.apply_files(dlg.changes(), f"Edit image {rel}")
+
+    def edit_element_image(self, el) -> None:
+        """Image Tools for a preview element; one without a picture gets the file chooser instead."""
+        ref = el.asset_ref
+        target = self._element_target(el, ref.rsplit(".", 1)[-1].lower()) if ref else ""
+        if not target:
+            self.replace_element_asset(el)
+        else:
+            self.image_tools(target, "" if target == ref else ref)
 
     def _usage_warning(self, rels: list[str]) -> str:
         lines = []
@@ -1862,13 +1931,11 @@ class MainWindow(QMainWindow):
 
     def batch_rename(self) -> None:
         sel = self._selected_files() or [f for f in self.ctl.project.list_files()]
-        dlg = BatchRenameDialog(sel, self)
+        dlg = BatchRenameDialog(sel, self, existing=self.ctl.project.list_files())
         if dlg.exec():
             m = dlg.mapping()
             changes = {}
             for old, new in m.items():
-                if self.ctl.project.find_nocase(new) and new.lower() != old.lower():
-                    continue
                 changes[new] = self.ctl.project.read_bytes(old)
                 changes[old] = None
             if changes:
@@ -1919,27 +1986,30 @@ class MainWindow(QMainWindow):
             self.ctl.set_values(rows, f"Paste properties to {el.name}")
 
     def _canvas_context(self, el, where) -> None:
-        if where == "replace":
-            if el:
-                self.replace_element_asset(el)
+        if where == "edit":
+            self.edit_element_image(el)
             return
         m = QMenu(self)
         if el:
             if el.asset_role:
                 m.addAction(icon(icons.REPLACE), "Replace resource…", lambda: self.replace_element_asset(el))
+                if el.asset_ref:
+                    m.addAction(icon(icons.IMAGE_TOOLS), "Image Tools…", lambda: self.edit_element_image(el))
                 if el.asset_ref and not el.asset_ref.startswith("<"):
-                    m.addAction(icon(icons.IMAGE_TOOLS), "Edit image…", lambda: self.image_tools(el.asset_ref))
-                    m.addAction(icon(icons.LOCATE), "Locate file", lambda: self._locate(el.asset_ref))
+                    m.addAction("Locate file", lambda: self._locate(el.asset_ref))
             hidden = el.id in self.ctl.render_options.hidden
-            m.addAction(icon("eye" if hidden else "eye-off"), "Show in editor" if hidden else "Hide in editor",
+            m.addAction("Show in editor" if hidden else "Hide in editor",
                         lambda: self._toggle_hide(el))
-            m.addAction(self.a_copy.icon(), "Copy properties", self.copy_properties)
-            m.addAction(self.a_paste.icon(), "Paste properties", self.paste_properties)
+            m.addAction(self.a_copy.icon(), "Copy properties",
+                        self.copy_properties).setEnabled(self._can_copy(el))
+            m.addAction(self.a_paste.icon(), "Paste properties",
+                        self.paste_properties).setEnabled(self._can_paste(el))
             keys = el.all_keys()
             if keys:
                 m.addAction(self.a_schemeed.icon(), "Edit in Scheme Editor", lambda: self._show_dock(self.d_scheme))
             m.addSeparator()
-        m.addAction(icon("eye"), "Show all hidden elements", self._unhide_all)
+        m.addAction("Show all hidden elements",
+                    self._unhide_all).setEnabled(bool(self.ctl.render_options.hidden))
         m.addAction(self.a_mode.icon(), "Switch to Preview Mode", self.toggle_mode)
         m.exec(where)
 

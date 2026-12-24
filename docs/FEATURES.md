@@ -104,9 +104,11 @@ Each dialog is one undo step.
 - ✅ Asset library with thumbnails, categories, resolution filter, metadata (real format detection)
 - ✅ Import with naming conventions, conversion (to PNG / 24-bit BMP), resize that always keeps the aspect ratio (scale / fit on canvas / fill), Nearest/Bilinear/Bicubic interpolation, SVG
   rasterising
-- ✅ Image tools: flip, rotate, scale, canvas, crop, opacity; previewed until OK, then undoable
+- ✅ Image Tools, opened by double-clicking an image anywhere: replace, flip, rotate, scale (ratio lock), resize
+  canvas / crop with an anchor, opacity in percent, undo/redo/revert, zoom from 100 %, checkerboard and plain
+  backgrounds; nothing is written until OK, then one undo step
 - ✅ Rename (with role-change warning and `active.txt` update), duplicate, move, delete (usage warning),
-  batch rename
+  batch rename (live count, case-sensitive option, renames that would overwrite a file are skipped)
 - ✅ Font Manager (effective font per screen/area with samples), Glyph Browser (custom vs bundled),
   Colour Editor (docked panel: colours by value, bulk replace; see 0.11), Resource Inspector, `assets.muxzip`
   editor, `.wav` playback (QtMultimedia)
@@ -163,12 +165,16 @@ Each dialog is one undo step.
 - ✅ Mouse wheel never changes unfocused number fields, drop-downs or sliders; the panel scrolls instead
 - ✅ Scheme Editor splitter correct on first show; side panels resize freely and are restored
 - ✅ Muted steel-blue accent with consistent hover, pressed, selected, checked and focus states; dark and light
-- ✅ Icons for every menu/toolbar action, dock toggles, context menus and file types, from one registry
+- ✅ Icons for toolbar actions, main menu and context-menu commands and file types, from one registry
 - ✅ Toolbar: Manage Resolutions and Manage Alternatives replace Generate Preview Image (now in the Project menu)
 - ✅ Fixed: a pending INI-editor live sync could re-apply old text right after Undo
 
 ## Device feedback (0.13)
 
+- Calmer interface: icons only on the main menu commands, checkmarks on every toggle, commands that cannot work now
+  greyed out, no mode badge on the canvas, lighter section headers in Simple, state badges in Manage Alternatives.
+- Right-click goes back in Preview mode.
+- Switching workspaces no longer makes the window taller than the screen.
 - Catalogue Names tool: recognised/own/unknown system pictures, suggested names, safe batch rename, system name
   lists loaded from `core.json`, text files or folders, plus custom systems kept in user settings.
 - Version-aware preview: keys read only by 2612 are previewed at their default for 2606 themes, tagged in the
@@ -176,11 +182,11 @@ Each dialog is one undo step.
 - Reload Files from Disk (Ctrl+Alt+R, also on window activation).
 - Canvas selection marks every related property (▸), separate from the colour marker (◆).
 - Colour Editor deselection (click again, empty area, Esc, Clear).
-- Scheme Editor rows show plain values; the editor and ⋯ button appear on the row under the mouse and the row being
+- Scheme Editor and Properties Inspector rows show plain values; the editor and ⋯ button appear on the row under the mouse and the row being
   edited (Enter saves, Esc restores), so long categories and searches open much faster.
 - Compact property names (display only); default rows left blank; synced Write to selectors.
 - Catalogue samples and catalogue assets sorted in natural alphabetical order.
 - 2606 grid label check (size 0 hides the label), header title off by default as on the device.
-- Validation export (txt, csv, md); freely resizable, remembered list columns.
+- Validation export (txt, csv, md); freely resizable, remembered columns in every panel and dialog.
 - Device Settings font choice (theme, MustardOS Noto Sans, any font file); navigation sounds in Preview
   mode with mute; cyan centre guide; right-aligned counter and header title drag in the mouse direction.

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                               QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QListWidget, QMessageBox,
+                               QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget, QMessageBox,
                                QPushButton, QRadioButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QVBoxLayout)
 
@@ -21,6 +21,7 @@ from ...core.resolutions import (CopyPlan, DesignProfile, ImageMismatch, commit_
                                  detect_resolutions, find_mismatched_images, plan_copy, plan_remove, plan_rename,
                                  pretty, resolution_folders)
 from ..tasks import TaskContext
+from ..widgets import free_columns
 
 STATUS_TEXT = {"explicit": "Theme folder", "created": "New (editor-created)", "fallback": "Scaled by MustardOS",
                "shared": "Shared root files"}
@@ -255,8 +256,8 @@ class CreationSummaryDialog(QDialog):
                 for c, v in enumerate((ch.file, ch.section, ch.key, f"{ch.old} → {ch.new}",
                                        ch.rule + ("  (optional)" if ch.optional else "")), 1):
                     t.setItem(i, c, QTableWidgetItem(v))
-            t.horizontalHeader().setSectionResizeMode(5, QHeaderView.Stretch)
             t.resizeColumnsToContents()
+            free_columns(t, "resolution.layout")
             self.table = t
             tabs.addTab(t, f"Layout changes ({len(ap.changes)})")
             rv = QTableWidget(len(ap.reviews), 4)
@@ -266,8 +267,8 @@ class CreationSummaryDialog(QDialog):
             for i, r in enumerate(ap.reviews):
                 for c, v in enumerate((r.file, f"[{r.section}] {r.key}" if r.key else "", r.value, r.reason)):
                     rv.setItem(i, c, QTableWidgetItem(v))
-            rv.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
             rv.resizeColumnsToContents()
+            free_columns(rv, "resolution.review")
             tabs.addTab(rv, f"Needs review ({len(ap.reviews)})")
         # images
         iw = QTableWidget(len(result.images), 3)
@@ -277,8 +278,8 @@ class CreationSummaryDialog(QDialog):
         for i, m in enumerate(result.images):
             for c, v in enumerate((m.path, f"{m.size[0]}×{m.size[1]}", m.reason)):
                 iw.setItem(i, c, QTableWidgetItem(v))
-        iw.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         iw.resizeColumnsToContents()
+        free_columns(iw, "resolution.images")
         tabs.addTab(iw, f"Images to revise ({len(result.images)})")
         # notes
         notes = QTextBrowser()
@@ -344,7 +345,6 @@ class ManageResolutionsDialog(QDialog):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table.itemSelectionChanged.connect(self._sel)
         self.table.itemDoubleClicked.connect(lambda _i: self.switch())
         row.addWidget(self.table, 1)
@@ -373,6 +373,8 @@ class ManageResolutionsDialog(QDialog):
         self.detail.setWordWrap(True)
         lay.addWidget(self.detail)
         self.refresh()
+        self.table.resizeColumnsToContents()
+        free_columns(self.table, "resolutions")
 
     def refresh(self) -> None:
         infos = detect_resolutions(self.ctl.project)
@@ -396,7 +398,6 @@ class ManageResolutionsDialog(QDialog):
                     it.setForeground(self.palette().color(self.palette().ColorGroup.Disabled,
                                                           self.palette().ColorRole.WindowText))
                 self.table.setItem(i, c, it)
-        self.table.resizeColumnsToContents()
         cur = next((i for i, inf in enumerate(infos) if inf.name == self.ctl.resolution), 0)
         self.table.selectRow(cur)
         self._sel()

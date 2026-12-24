@@ -15,10 +15,14 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QHeaderView, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox,
                                QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from ...core.catalogue import SystemDatabase, folder_pictures, renamed_path, user_systems_file
+from ...core.catalogue import SystemDatabase, _key, folder_pictures, renamed_path, user_systems_file
 
 OK_SYSTEM, OK_FOLDER, UNKNOWN = "system", "folder", "unknown"
 STATUS_TEXT = {OK_SYSTEM: "✓ System name", OK_FOLDER: "✓ Your folder", UNKNOWN: "✗ Not recognised"}
+FOLDER_NAME_TEXT = "? Folder name"
+FOLDER_NAME_TIP = ("MustardOS knows this as a usual name for a content folder, not as a system name. The picture works "
+                   "if a folder on your SD card has exactly this name, so it is not ticked for you.\n"
+                   "Add your folders in Device Settings → Sample folders and it is recognised.")
 
 
 def classify(name: str, db: SystemDatabase, own_folders: list[str]) -> tuple[str, str | None]:
@@ -31,15 +35,34 @@ def classify(name: str, db: SystemDatabase, own_folders: list[str]) -> tuple[str
     return UNKNOWN, db.suggest(name, own_folders)
 
 
+def usual_folder_name(name: str, db: SystemDatabase) -> bool:
+    """Is it a folder name MustardOS links to a system ("Ports", "MAME")? Such a picture may already work."""
+    key = _key(name)
+    return any(key in friendly and key != _key(system) for system, (friendly, _src) in db.entries().items())
+
+
+def shared_targets(renames: dict[str, str]) -> dict[str, list[str]]:
+    """{new name: [pictures]} for every new name that more than one picture would get."""
+    groups: dict[str, list[str]] = {}
+    for old, new in renames.items():
+        groups.setdefault(new.strip().lower(), []).append(old)
+    return {renames[olds[0]].strip(): olds for olds in groups.values() if len(olds) > 1}
+
+
 def plan_renames(project, renames: dict[str, str]) -> tuple[dict[str, bytes | None], list[str]]:
     """File changes for {old picture name: new name} (all its files, focused ones included) and the problems
-    that stopped some of them (target already exists)."""
+    that stopped some of them (the target already exists, or several pictures would get the same name)."""
     changes: dict[str, bytes | None] = {}
     problems: list[str] = []
+    shared = shared_targets(renames)
+    for new, olds in shared.items():
+        problems.append(f"{', '.join(olds)} would get the same name ({new}): none of them was renamed. "
+                        "Tick only one.")
+    stopped = {old for olds in shared.values() for old in olds}
     groups = {g["name"]: g for g in folder_pictures(project.list_files())}
     for old, new in renames.items():
         g = groups.get(old)
-        if g is None or not new.strip() or new.strip().lower() == old.lower():
+        if g is None or old in stopped or not new.strip() or new.strip().lower() == old.lower():
             continue
         for f in g["files"] + g["focused"]:
             target = renamed_path(f, new.strip())
@@ -70,7 +93,7 @@ class CatalogueNamesDialog(QDialog):
         intro.setWordWrap(True)
         lay.addWidget(intro)
         top = QHBoxLayout()
-        self.only_problems = QCheckBox("Show only pictures that need attention")
+        self.only_problems = QCheckBox()
         self.only_problems.setChecked(True)
         self.only_problems.toggled.connect(self._fill)
         self.summary = QLabel()
@@ -84,7 +107,12 @@ class CatalogueNamesDialog(QDialog):
         self.tree.setUniformRowHeights(True)
         from ..widgets import free_columns
         free_columns(self.tree, "catalogue_names", {0: 270, 1: 120, 2: 280})
+        self.tree.itemChanged.connect(lambda *_a: self._update_button())
         lay.addWidget(self.tree, 1)
+        self.clash = QLabel()
+        self.clash.setWordWrap(True)
+        self.clash.setProperty("tone", "warning")
+        lay.addWidget(self.clash)
         buttons = QHBoxLayout()
         systems = QPushButton("System Lists…")
         systems.setToolTip("Add MustardOS lists (core.json, catalogue.txt, a MUOS/info/catalogue folder) or "
@@ -106,6 +134,38 @@ class CatalogueNamesDialog(QDialog):
         return [f for f, _s in parse_sample_folders(self.win.prefs.get("sample_folders", "") or "")]
 
     def _fill(self, *_a) -> None:
+        self.tree.blockSignals(True)               # the button is updated once, at the end
+        try:
+            self._fill_rows()
+        finally:
+            self.tree.blockSignals(False)
+        self._update_button()
+
+    def _checked(self) -> dict[str, str]:
+        """{picture name: new name} of the ticked rows that have a new name."""
+        out = {}
+        for i in range(self.tree.topLevelItemCount()):
+            it = self.tree.topLevelItem(i)
+            combo = self.tree.itemWidget(it, 2)
+            if it.checkState(0) == Qt.Checked and combo and combo.currentText().strip():
+                out[it.data(0, Qt.UserRole)] = combo.currentText().strip()
+        return out
+
+    def _update_button(self) -> None:
+        renames = self._checked()
+        shared = shared_targets(renames)
+        n = len(renames) - sum(len(olds) for olds in shared.values())
+        self.rename_btn.setText(f"Rename Checked ({n})" if n else "Rename Checked")
+        self.rename_btn.setEnabled(n > 0)
+        self.clash.setText("\n".join(f"{', '.join(olds)} would get the same name ({new}). Tick only one of them."
+                                     for new, olds in shared.items()))
+        self.clash.setVisible(bool(shared))
+
+    def _row_edited(self, item: QTreeWidgetItem, text: str) -> None:
+        item.setCheckState(0, Qt.Checked if text.strip() else Qt.Unchecked)
+        self._update_button()                      # also when the tick itself did not change
+
+    def _fill_rows(self) -> None:
         self.tree.clear()
         proj = self.ctl.project
         if proj is None:
@@ -118,10 +178,13 @@ class CatalogueNamesDialog(QDialog):
             counts[status] += 1
             if self.only_problems.isChecked() and status != UNKNOWN:
                 continue
-            it = QTreeWidgetItem([g["name"], STATUS_TEXT[status], "", str(len(g["files"]) + len(g["focused"]))])
+            folder_name = status == UNKNOWN and usual_folder_name(g["name"], self.db)
+            it = QTreeWidgetItem([g["name"], FOLDER_NAME_TEXT if folder_name else STATUS_TEXT[status], "", str(len(g["files"]) + len(g["focused"]))])
             it.setData(0, Qt.UserRole, g["name"])
             it.setToolTip(0, "\n".join(g["files"] + g["focused"]))
             it.setToolTip(3, "\n".join(g["files"] + g["focused"]))
+            if folder_name:
+                it.setToolTip(1, FOLDER_NAME_TIP)
             self.tree.addTopLevelItem(it)
             combo = QComboBox()
             combo.setEditable(True)
@@ -131,31 +194,29 @@ class CatalogueNamesDialog(QDialog):
             combo.addItem("")
             combo.addItems(choices)
             combo.setCurrentText(suggestion or "")
+            combo.lineEdit().setPlaceholderText("Choose system…" if status == UNKNOWN else "")
             combo.setToolTip("A system name (or one of your own folder names). Leave empty to keep the name.")
             self.tree.setItemWidget(it, 2, combo)
             if status == UNKNOWN:
                 it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
-                it.setCheckState(0, Qt.Checked if suggestion else Qt.Unchecked)
-                combo.currentTextChanged.connect(
-                    lambda text, item=it: item.setCheckState(0, Qt.Checked if text.strip() else Qt.Unchecked))
+                # ticked for the user only when the names differ in nothing but spaces, dashes or capitals
+                sure = bool(suggestion) and _key(suggestion) == _key(g["name"])
+                it.setCheckState(0, Qt.Checked if sure else Qt.Unchecked)
+                combo.currentTextChanged.connect(lambda text, item=it: self._row_edited(item, text))
             else:
                 combo.setEnabled(False)
         self.summary.setText(f"{counts[OK_SYSTEM]} system name(s) · {counts[OK_FOLDER]} your folder(s) · "
                              f"{counts[UNKNOWN]} not recognised")
-        self.rename_btn.setEnabled(counts[UNKNOWN] > 0)
+        self.only_problems.setText(f"Show only pictures that need attention ({counts[UNKNOWN]} of "
+                                   f"{sum(counts.values())})")
 
     def _rename(self) -> None:
-        renames = {}
-        for i in range(self.tree.topLevelItemCount()):
-            it = self.tree.topLevelItem(i)
-            combo = self.tree.itemWidget(it, 2)
-            if it.checkState(0) == Qt.Checked and combo and combo.currentText().strip():
-                renames[it.data(0, Qt.UserRole)] = combo.currentText().strip()
+        renames = self._checked()
         if not renames:
             return
         changes, problems = plan_renames(self.ctl.project, renames)
         if changes:
-            self.ctl.apply_files(changes, f"Rename {len(renames)} catalogue picture(s)")
+            self.ctl.apply_files(changes, f"Rename catalogue pictures ({sum(v is None for v in changes.values())} files)")
         if problems:
             QMessageBox.warning(self, "Catalogue Names", "\n".join(problems))
         self._fill()

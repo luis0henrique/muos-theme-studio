@@ -64,7 +64,7 @@ class SchemeEditor(QWidget):
         self.split.setChildrenCollapsible(False)
         self.sections = _SectionList()
         self.sections.currentItemChanged.connect(self._section_changed)
-        self.panel = PropertyPanel(ctl, grouped=False, contextual=True)
+        self.panel = PropertyPanel(ctl, grouped=False)
         self.panel.compact = True
         self.panel.setMinimumWidth(120)
         self._colour_keys: set = set()

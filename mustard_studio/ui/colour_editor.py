@@ -347,8 +347,6 @@ class BulkReplaceDialog(QDialog):
         self.table = QTreeWidget()
         self.table.setHeaderLabels(["Property", "Original key", "File that changes", "Note"])
         self.table.setRootIsDecorated(False)
-        from .widgets import free_columns
-        free_columns(self.table, "colour_editor.confirm", {0: 220, 1: 220, 2: 220})
         lay.addWidget(self.table, 1)
         self.info = QLabel()
         self.info.setWordWrap(True)
@@ -362,6 +360,10 @@ class BulkReplaceDialog(QDialog):
         self.modules_all = list(MODULES)
         self.mode.currentIndexChanged.connect(self._fill)
         self._fill()
+        for c in range(3):
+            self.table.resizeColumnToContents(c)
+        from .widgets import free_columns
+        free_columns(self.table, "colour_editor.confirm")
 
     def _fill(self) -> None:
         r = self.ctl.resolver
@@ -374,8 +376,6 @@ class BulkReplaceDialog(QDialog):
             if row.path is None or row.note:
                 set_tone_item(it, 3)
             self.table.addTopLevelItem(it)
-        for c in range(3):
-            self.table.resizeColumnToContents(c)
         files = sorted({row.path for row in self.rows if row.path})
         n = sum(1 for row in self.rows if row.path)
         self.info.setText(f"{n} value(s) in {len(files)} file(s) will change: " + ", ".join(files)

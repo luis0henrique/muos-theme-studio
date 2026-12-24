@@ -3,8 +3,7 @@
 ## The workspace
 
 - **Centre: preview canvas.** Rulers sit on the top and left edges. Drag from a ruler to create a guide, and
-  drag a guide off the screen to remove it. The badge in the corner shows whether you are in **Edit Mode**
-  or **Preview Mode** (F5 switches between them).
+  drag a guide off the screen to remove it. **Edit** and **Preview** above the canvas switch the mode (also F5).
 - **Main toolbar.** Open Theme, Save, Export Theme, Preview, Undo, Redo, Validate Theme, Manage Resolutions
   and Manage Alternatives. *New Project* is in the File menu; *Generate Preview Image* is in the Project menu
   (Ctrl+Shift+P).
@@ -13,7 +12,7 @@
 - **Canvas header.** Edit / Preview mode, zoom out / zoom % / zoom in, Fit, 100 %, a chip describing the active
   resolution (theme folder, new folder, or *scaled from …*) and the side-by-side resolution comparison.
 - **Left docks.** The Project Explorer (files; double-click to open, right-click for actions) and the Asset
-  Library (thumbnails; double-click for image tools).
+  Library (thumbnails; double-click an image for Image Tools).
 - **Right docks.** Properties Inspector (the selected element), Colour Editor (the theme's colours, changed in
   bulk), Scheme Editor (every key) and Device Settings (user-side display options that only affect the
   preview).
@@ -47,8 +46,8 @@
    - *global.ini*: the whole theme (a resolution `global.ini` takes precedence if one exists).
 5. **Fine-tune** in the Scheme Editor. The **Defined in** column shows provenance, and the **⋯** menu can
    create an override in another layer, reset a value, or open the file.
-6. **Test** in Preview Mode: arrows move, Enter/A opens, Esc/Backspace/B goes back, and Space opens the help
-   window. Try the *Empty lists*, *Long names* and *Many items* data scenarios.
+6. **Test** in Preview Mode: arrows move, Enter/A opens, Esc/Backspace/B or a right-click goes back, and
+   Space opens the help window. Try the *Empty lists*, *Long names* and *Many items* data scenarios.
 7. **Validate** (F7), apply any safe fixes, **generate `preview.png`** (Ctrl+Shift+P) and **Export**
    (Ctrl+E).
 
@@ -98,11 +97,28 @@ images that need revising, and whether the copied `preview.png` must be regenera
 one undo step and switches the preview to the new resolution.
 
 **Images are never resized or cropped automatically.** Replace them (inspector, Asset Library, or by double-
-clicking the entry in Validation), or use *Image Tools*: *Scale* and *Fit to <resolution> canvas* always keep
-the aspect ratio; Nearest / Bilinear / Bicubic interpolation is a separate choice from the fit policy.
+clicking the entry in Validation), or edit them in *Image Tools* (below): *Fit to <resolution> Canvas* always
+keeps the aspect ratio, and *Scale* does while the link between Width and Height is on.
 
 **Compare** (canvas header) shows two resolutions side by side as whole device screens; both follow the same
 navigation.
+
+## Image Tools
+
+Double-click an image to open it: in the preview (Edit mode), the Properties Inspector thumbnail, Project Explorer,
+Asset Library, Glyph Browser, In-game Overlays, `assets.muxzip` or Validation. An item without a picture opens the
+file chooser instead. Nothing is written until **OK**, which is one undo step in the main window.
+
+- **Replace…** takes another file and converts it when needed. If an SVG replaces a PNG (or the other way round),
+  the file's extension changes with it.
+- **Scale** resamples the picture. **Resize Canvas / Crop** adds transparent space or cuts edges off and never
+  touches the remaining pixels; the anchor is the side that stays in place, and the offsets move the picture from
+  there. The link button keeps Width and Height in proportion. Enter applies the size.
+- **Opacity** is a percentage of the original. BMP and JPEG have no transparency, so they fade to black.
+- **Undo / Redo** (Ctrl+Z / Ctrl+Y) go one operation at a time; **Revert to Original** can itself be undone.
+- **View:** wheel or Ctrl++ / Ctrl+- to zoom, Ctrl+1 for 100 %, Ctrl+0 to fit, drag to move. The four squares choose
+  what is drawn behind the image. None of this changes the file.
+- SVG files can be viewed and replaced, but have no pixels to edit.
 
 ## Background operations
 
@@ -120,7 +136,8 @@ nothing half-written. Errors are reported in a dialog and the editor returns to 
 - **Replace an image in place**: drag a file from your file manager onto the element on the canvas, or use
   *Replace…* in the inspector.
 - **Glyphs**: *Tools → Glyph Browser* shows which glyphs come from the theme and which fall back to the
-  bundled MustardOS theme. Double-click a glyph to override it.
+  bundled MustardOS theme. Double-click a glyph to edit or replace it; a bundled one is
+  saved as a new file in your theme.
 - **Fonts**: *Tools → Font Manager* shows the exact file MustardOS will use for each screen and area. `.bin`
   fonts have a fixed size.
 
@@ -133,7 +150,7 @@ takes it all back.
 - **Boot and Power Screens**: the picture stays its own size, centred over the background colours.
   *Colours for* chooses between the whole theme and the alternative you are previewing.
 - **Background Music**: MustardOS plays the tracks in random order when the user picks theme music.
-- **In-game Overlays**: one picture per battery, brightness or volume step. Double-click to add or replace,
+- **In-game Overlays**: one picture per battery, brightness or volume step. Double-click to add, edit or replace,
   right-click to remove.
 - **LED Colours**: used when the device's LED mode is set to Theme.
 
@@ -156,9 +173,11 @@ list shows the paged section header; left/right on the header changes the page.
 **Catalogue Names** (*Tools → Catalogue Names…*) checks the names of your system pictures (Folder box/grid
 art). MustardOS finds a picture only when its name matches the SD folder name or the name of the system the
 folder is assigned to (for example `Nintendo Game Boy`). Each picture is marked as a recognised system, one of
-your own folders (from *Device Settings → Sample folders…*) or unknown, with a suggested system name. Tick the
-unknown ones, adjust *Rename to* if needed and press *Rename Checked*: box, grid, resolution and focused copies
-are renamed together in one undo step, and nothing is overwritten. *System Lists…* adds name lists from files
+your own folders (from *Device Settings → Sample folders…*) or unknown, with a suggested system name. *? Folder
+name* means a usual folder name such as `Ports`: the picture already works if your folder is called that. Only
+names that differ in spaces, dashes or capitals are ticked for you. Tick others as needed, adjust *Rename to* and
+press *Rename Checked*: box, grid, resolution and focused copies are renamed together in one undo step. Nothing is
+overwritten, and pictures that would get the same name are left alone. *System Lists…* adds name lists from files
 (`core.json`, a `.txt` with one name per line, or a folder such as `MUOS/info/catalogue`) and your own custom
 system names; they are kept in your settings, not in the theme. ROM-folder pictures and `default` are never
 touched.
@@ -192,11 +211,16 @@ shows the state: “Sounds on”, or a crossed-out speaker labelled “Muted”.
 the screen, the centre line turns cyan, thicker, and is labelled “centre”.
 
 **Validation results** can be saved with *Export…* in the Validation panel (text, CSV for spreadsheets, or
-Markdown). In the Validation panel, Colour Editor, Catalogue Names and other lists every column can be dragged
-wider or narrower (double-click a divider to fit it); widths are remembered, and right-clicking a header offers
-*Fit Columns to Contents* and *Reset Column Widths*.
+Markdown).
+
+**Column widths.** In every panel and dialog with columns, each column can be dragged wider or narrower
+(double-click a divider to fit it). Widths are remembered, and right-clicking a header offers *Fit Columns to
+Contents* and *Reset Column Widths*.
 
 ## Scheme Editor
+
+The Properties Inspector, in the Simple and Advanced workspaces, uses the same rows: everything below about
+editing, columns, descriptions and the **⋯** button applies there too.
 
 - **Readable names.** Properties are shown as “Help Background Alpha” instead of
   `help.HELP_BACKGROUND_ALPHA`. The INI section and key never change: they are what is read, written and
@@ -270,6 +294,8 @@ These can be changed in *Help → Keyboard Shortcuts*.
 | Import assets | Ctrl+I |
 | Edit metadata | Ctrl+M |
 | Preview/Edit mode | F5 |
+| Back (Preview mode) | Esc / Backspace / B / right-click |
+| Preferences / Exit | Ctrl+, / Ctrl+Q |
 | Validate | F7 |
 | Generate preview image | Ctrl+Shift+P |
 | Manage resolutions | Ctrl+Shift+R |

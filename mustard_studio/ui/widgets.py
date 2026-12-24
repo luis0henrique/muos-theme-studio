@@ -1,10 +1,10 @@
 """Reusable value editors for scheme fields."""
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QColorDialog, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QSizePolicy, QSlider, QSpinBox, QWidget)
+                               QPushButton, QSizePolicy, QSlider, QSpinBox, QStyledItemDelegate, QWidget)
 
 from ..core.scheme_schema import SchemeField
 
@@ -45,6 +45,35 @@ class ElidedLabel(QLabel):
         r = self.contentsRect()
         p.drawText(r, int(self.alignment() | Qt.AlignVCenter),
                    self.fontMetrics().elidedText(self._full, Qt.ElideMiddle, r.width()))
+
+
+class BadgeDelegate(QStyledItemDelegate):
+    """List rows with small outlined badges at the right edge: ROLE holds [(text, colour token), ...]."""
+
+    ROLE = Qt.UserRole + 20
+
+    def paint(self, p, option, index) -> None:
+        super().paint(p, option, index)
+        badges = index.data(self.ROLE) or []
+        if not badges:
+            return
+        from . import theme_colours as tc
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        font = p.font()
+        font.setBold(False)
+        font.setPointSizeF(max(6.5, option.font.pointSizeF() - 1))
+        p.setFont(font)
+        fm = p.fontMetrics()
+        right = option.rect.right() - 6
+        for text, tone in reversed(badges):
+            w = fm.horizontalAdvance(text) + 12
+            r = QRectF(right - w, option.rect.center().y() - fm.height() / 2 - 0.5, w, fm.height() + 1)
+            p.setPen(tc.colour(tone))
+            p.drawRoundedRect(r, 3, 3)
+            p.drawText(r, Qt.AlignCenter, text)
+            right -= w + 5
+        p.restore()
 
 
 class ChipLabel(QLabel):
@@ -352,15 +381,16 @@ def free_columns(view, key: str, widths: dict[int, int] | None = None, stretch_l
     All columns become Interactive (drag a divider; double-click it to fit the contents), the last one fills
     any spare width, and the view scrolls sideways when the columns are wider than it.  The widths are saved
     in the user's settings under ``columns/<key>``.  Right-click the header for Fit Columns to Contents and
-    Reset Column Widths.  ``on_custom(True)`` reports widths chosen by the user (also saved ones being restored),
-    ``on_custom(False)`` a reset.
+    Reset Column Widths, which returns to ``widths`` (default: the widths at the time of this call, for example
+    after ``resizeColumnsToContents()``).  ``on_custom(True)`` reports widths chosen by
+    the user (also saved ones being restored), ``on_custom(False)`` a reset.
     """
     from PySide6.QtCore import QByteArray, QTimer
-    from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QMenu
+    from PySide6.QtWidgets import QAbstractItemView, QApplication, QHeaderView, QMenu
     from .style import Preferences
 
     header = view.header() if hasattr(view, "header") else view.horizontalHeader()
-    defaults = dict(widths or {})
+    defaults = widths or {c: header.sectionSize(c) for c in range(header.count())}
     header.setStretchLastSection(stretch_last)
     header.setMinimumSectionSize(24)
     for c in range(header.count()):
@@ -396,7 +426,13 @@ def free_columns(view, key: str, widths: dict[int, int] | None = None, stretch_l
         except Exception:  # noqa: BLE001
             pass
     timer.timeout.connect(save)
-    header.sectionResized.connect(lambda *_a: timer.start() if header.underMouse() else None)
+
+    def resized(*_a) -> None:
+        if header.underMouse() and QApplication.mouseButtons() != Qt.NoButton:      # dragged, not set by the program
+            timer.start()
+            if on_custom:
+                on_custom(True)
+    header.sectionResized.connect(resized)
 
     def fit() -> None:
         if on_custom:

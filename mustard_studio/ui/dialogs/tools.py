@@ -5,13 +5,14 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt, QUrl
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QListWidget,
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QPushButton, QTableWidget, QTableWidgetItem, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout)
 
-from ...core.assets import classify, find_unusual_assets
+from ...core.assets import IMAGE_EXTS, classify, find_unusual_assets
 from ...preview.assets import AssetCache, decode_image
 from ..theme_colours import hex as tone_hex
+from ..widgets import free_columns
 
 
 def _close_box(dlg) -> QDialogButtonBox:
@@ -36,8 +37,6 @@ class FontManagerDialog(QDialog):
                              "'<area>/grid/'. Extensions: .ttf .otf .ttc .pcf .bdf, then LVGL .bin."))
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["Screen", "Area", "Font file used", "Size (px)", "Sample"])
-        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.Stretch)
         lay.addWidget(self.table, 1)
         self.files = QListWidget()
         self.files.setMaximumHeight(110)
@@ -52,6 +51,8 @@ class FontManagerDialog(QDialog):
         lay.addLayout(row)
         self.cache = AssetCache()
         self._fill()
+        self.table.resizeColumnsToContents()
+        free_columns(self.table, "font_manager")
 
     def _fill(self) -> None:
         r = self.ctl.resolver
@@ -113,10 +114,10 @@ class GlyphBrowserDialog(QDialog):
         self.list.setIconSize(QSize(48, 48))
         self.list.setGridSize(QSize(110, 90))
         self.list.setResizeMode(QListWidget.Adjust)
-        self.list.itemDoubleClicked.connect(self._replace)
+        self.list.itemDoubleClicked.connect(self._open)
         lay.addWidget(self.list, 1)
-        lay.addWidget(QLabel("Double-click a glyph to replace it (a bundled glyph is overridden by adding a file "
-                             "to the theme). Missing glyphs fall back to the bundled MustardOS theme on the device."))
+        lay.addWidget(QLabel("Double-click a glyph to edit or replace it (a bundled glyph is overridden by adding a "
+                             "file to the theme). Missing glyphs fall back to the bundled MustardOS theme on the device."))
         lay.addWidget(_close_box(self))
         r = ctl.resolver
         folders = set()
@@ -163,14 +164,16 @@ class GlyphBrowserDialog(QDialog):
                 it.setForeground(QColor(tone_hex("muted")))
             self.list.addItem(it)
 
-    def _replace(self, it) -> None:
+    def _open(self, it) -> None:
         folder, name, ref = it.data(Qt.UserRole)
-        target = f"glyph/{folder}/{name}.png"
-        if ref and not ref.startswith("<"):
-            target = ref
-        if self.main:
-            self.main.replace_asset_path(target, role="glyph", module=folder, element=name, resolution="")
+        if not self.main or not ref:
+            return
+        bundled = ref.startswith("<")
+        self.main.image_tools(f"glyph/{folder}/{name}.png" if bundled else ref, ref if bundled else "", parent=self)
+        row, scroll = self.list.row(it), self.list.verticalScrollBar().value()
         self._fill()
+        self.list.setCurrentRow(row)
+        self.list.verticalScrollBar().setValue(scroll)
 
 
 class ResourceInspectorDialog(QDialog):
@@ -184,7 +187,7 @@ class ResourceInspectorDialog(QDialog):
         lay = QVBoxLayout(self)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["Resource", "Resolved file", "Origin"])
-        self.tree.header().setSectionResizeMode(1, QHeaderView.Stretch)
+        free_columns(self.tree, "resource_inspector", {0: 220, 1: 380})
         lay.addWidget(self.tree, 1)
         lay.addWidget(_close_box(self))
         self._fill()
@@ -274,6 +277,7 @@ class MuxzipDialog(QDialog):
         self.list = QListWidget()
         self.list.setViewMode(QListWidget.ListMode)
         self.list.setIconSize(QSize(32, 32))
+        self.list.itemDoubleClicked.connect(self._edit)
         lay.addWidget(self.list, 1)
         row = QHBoxLayout()
         for label, fn in (("Add / replace image…", self._add), ("Remove", self._remove),
@@ -299,6 +303,19 @@ class MuxzipDialog(QDialog):
                 if img is not None:
                     it.setIcon(QIcon(QPixmap.fromImage(img)))
             self.list.addItem(it)
+
+    def _edit(self, it) -> None:
+        from .image_tools import ImageToolsDialog
+        name = it.data(Qt.UserRole)
+        if name.rsplit(".", 1)[-1].lower() not in IMAGE_EXTS:
+            return
+        dlg = ImageToolsDialog(name, self.entries[name], self, taken=self.entries.__contains__)
+        if dlg.exec() and dlg.changed():
+            for rel, data in dlg.changes().items():
+                self.entries.pop(rel, None)
+                if data is not None:
+                    self.entries[rel] = data
+            self._fill()
 
     def _add(self) -> None:
         from PySide6.QtWidgets import QFileDialog, QInputDialog

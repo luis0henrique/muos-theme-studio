@@ -423,7 +423,7 @@ class OverlayPackDialog(QDialog):
         self.list.setResizeMode(QListWidget.Adjust)
         self.list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._menu)
-        self.list.itemDoubleClicked.connect(self._choose)
+        self.list.itemDoubleClicked.connect(self._open)
         lay.addWidget(self.list, 1)
         lay.addWidget(_buttons(self))
         self._fill()
@@ -441,7 +441,7 @@ class OverlayPackDialog(QDialog):
             it = QListWidgetItem(QIcon(self._thumb(data)), label)
             it.setData(Qt.UserRole, rel)
             it.setData(Qt.UserRole + 1, data is not None)
-            it.setToolTip(f"{rel}\nDouble-click to {'replace' if data else 'add'}" + (
+            it.setToolTip(f"{rel}\nDouble-click to {'edit or replace' if data else 'add'}" + (
                 "\nShown when a step has no picture" if label == "Default" else ""))
             self.list.addItem(it)
 
@@ -469,6 +469,18 @@ class OverlayPackDialog(QDialog):
         if data:
             self.set_picture(it.data(Qt.UserRole), data)
 
+    def _open(self, it) -> None:
+        """Image Tools for a step that has a picture, the file chooser for an empty one."""
+        from .image_tools import ImageToolsDialog       # imports Segments from this module
+        rel = it.data(Qt.UserRole)
+        data = self._data(rel, self.ctl.project.find_nocase(rel))
+        if data is None:
+            self._choose(it)
+            return
+        dlg = ImageToolsDialog(rel, data, self)
+        if dlg.exec() and dlg.changed():
+            self.set_picture(rel, dlg.changes()[rel])
+
     def set_picture(self, rel: str, data: bytes | None) -> None:
         self.changed_files[rel] = data
         self._fill()
@@ -481,6 +493,7 @@ class OverlayPackDialog(QDialog):
         m = QMenu(self)
         m.addAction("Replace…" if has else "Add…", lambda: self._choose(it))
         if has:
+            m.addAction("Image Tools…", lambda: self._open(it))
             m.addAction("Remove", lambda: self.set_picture(rel, None))
         m.exec(self.list.viewport().mapToGlobal(pos))
 

@@ -126,7 +126,6 @@ class ResolutionCompareDialog(QDialog):
         for cb in (self.left, self.right):
             for inf in infos:
                 cb.addItem(inf.label, inf.name)
-            cb.currentIndexChanged.connect(self._update)
         folders = [i.name for i in infos if i.status in ("explicit", "created")]
         li = self.left.findData(folders[0] if folders else ctl.resolution)
         self.left.setCurrentIndex(max(0, li))
@@ -159,6 +158,8 @@ class ResolutionCompareDialog(QDialog):
         lay.addWidget(QLabel("Both sides share the same screen and selection. Each side is the whole device screen "
                              "at its resolution, including MustardOS scaling and letterboxing; images are not "
                              "modified."))
+        for cb in (self.left, self.right):         # connected last: filling the lists must not draw yet
+            cb.currentIndexChanged.connect(self._update)
         self._update()
 
     def _update(self) -> None:

@@ -251,17 +251,6 @@ class PreviewCanvas(QWidget):
                     p.drawText(QPointF(target.left() + 4, y - 4), "centre")
         if self.show_rulers:
             self._paint_rulers(p, sx, sy, o)
-        # mode badge
-        badge = "EDIT MODE" if edit else "PREVIEW MODE  (arrows / Enter / Esc / Space=help)"
-        p.setFont(QFont(self.font().family(), 9, QFont.Bold))
-        col = QColor(0, 150, 255) if edit else QColor(40, 180, 90)
-        w = p.fontMetrics().horizontalAdvance(badge) + 16
-        rect = QRectF(self.width() - w - 8, self.height() - 30, w, 22)
-        p.setPen(Qt.NoPen)
-        p.setBrush(col)
-        p.drawRoundedRect(rect, 4, 4)
-        p.setPen(Qt.white)
-        p.drawText(rect, Qt.AlignCenter, badge)
 
     def _paint_grid(self, p: QPainter, target: QRectF, sx: float, sy: float) -> None:
         p.setPen(QPen(QColor(255, 255, 255, 35), 1))
@@ -396,6 +385,8 @@ class PreviewCanvas(QWidget):
         if self.ctl.mode == "preview":
             if e.button() == Qt.LeftButton:
                 self._preview_click(pos)
+            elif e.button() == Qt.RightButton:       # there is no context menu in Preview: it is the B button
+                self._preview_key(Qt.Key_Escape)
             return
         if e.button() == Qt.LeftButton:
             guide = self._guide_at(pos)
@@ -660,7 +651,7 @@ class PreviewCanvas(QWidget):
         if self.ctl.mode == "edit":
             el = self.element_at(e.position())
             if el and el.asset_role:
-                self.requestContext.emit(el, "replace")
+                self.requestContext.emit(el, "edit")
 
     def wheelEvent(self, e: QWheelEvent) -> None:  # noqa: N802
         if e.angleDelta().y():
