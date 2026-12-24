@@ -27,7 +27,7 @@ from ..core import layout_json, menu_style
 from ..core.resolver import ThemeResolver
 from .assets import AssetCache, FontHandle, recolour
 from .elements import Element, KeyBinding as KB
-from .screens import KEYBOARD_ROWS, KEYBOARD_WIDTHS, Navigator, Screen
+from .screens import KEYBOARD_WIDTHS, KEYBOARDS, ROLLER_VALUES, Navigator, Screen
 
 
 def qcolor(rgb: int, alpha: int = 255) -> QColor:
@@ -357,6 +357,11 @@ class Renderer:
                           v("background", "BACKGROUND_GRADIENT_COLOR"), v("background", "BACKGROUND_GRADIENT_START"),
                           v("background", "BACKGROUND_GRADIENT_STOP"), v("background", "BACKGROUND_GRADIENT_DIRECTION"))
 
+        charging = screen.module == "muxcharge"
+        if charging and not self._hidden("charge"):
+            self._fill_bg(p, QRectF(0, 0, W, H), 0, v("charging", "CHARGER_BACKGROUND"),
+                          v("charging", "CHARGER_BACKGROUND_ALPHA"))
+
         static_align = v("misc", "STATIC_ALIGNMENT", 255)
         static_ref = self.r.static_image(self.module, element_name) if item else None
 
@@ -389,6 +394,13 @@ class Renderer:
                                     f"MustardOS centres it and keeps its aspect ratio ({mode}, per the user's "
                                     "Background Scaling setting). Replace it with an image made for this resolution.")
                     wall.image_rect = rect
+                tint = v("image_list", "IMAGE_LIST_RECOLOUR_ALPHA", 255) if charging else 0
+                if tint > 0:                            # muxcharge.c recolours its wallpaper like box art
+                    img = recolour(img, v("image_list", "IMAGE_LIST_RECOLOUR"), tint)
+                    wall.warning = " ".join(filter(None, (wall.warning, (
+                        "MustardOS tints the wallpaper of the charging screen with the [image_list] "
+                        "IMAGE_LIST_RECOLOUR colour. Set IMAGE_LIST_RECOLOUR_ALPHA to 0 to keep its own colours."))))
+                    wall.props = [("image_list", "IMAGE_LIST_RECOLOUR"), ("image_list", "IMAGE_LIST_RECOLOUR_ALPHA")]
                 if not self._hidden("wallpaper"):
                     p.save()
                     p.setRenderHint(QPainter.SmoothPixmapTransform, True)
@@ -396,6 +408,11 @@ class Renderer:
                     p.restore()
         if static_align == 3:
             draw_static()
+
+        if charging:
+            self._render_charge(p, nav, W, H)
+            self._render_image_overlay(p, W, H)
+            return
 
         grid_enabled = v("grid", "COLUMN_COUNT") > 0 and v("grid", "ROW_COUNT") > 0
         if self.opts.grid_override is not None:
@@ -405,6 +422,8 @@ class Renderer:
         if use_grid:
             self._render_grid(p, screen, nav, W, H)
             self._render_mascot(p, screen, nav, W, H)
+        elif item is not None and item.kind == "roller":
+            self._render_rollers(p, nav, W, H, hh, fh)
         else:
             self._render_list(p, screen, nav, W, H, hh, fh)
 
@@ -415,16 +434,12 @@ class Renderer:
             self._render_box_art(p, hh, fh, W, H)
 
         self._render_header(p, screen, nav, W, hh)
-        self._render_footer(p, screen, W, H, fh)
+        self._render_footer(p, nav.footer, W, H, fh)
         if static_align in (0, 1, 2, 4):
             draw_static()
         if use_grid and self.opts.device.menu_label:
             self._render_current_label(p, screen, nav, W, H)
-        overlay = self.r.overlay_image(self.module) if v("misc", "IMAGE_OVERLAY") else None
-        if overlay and not self._hidden("overlay"):
-            img = self._image(overlay, (W, H))
-            if img is not None:
-                p.drawImage(QRectF(0, 0, W, H), img)
+        self._render_image_overlay(p, W, H)
         if screen.counter and screen.items and self.opts.device.item_counter:
             self._render_counter(p, nav, W)
         if nav.status.progress in ("volume", "brightness"):
@@ -437,6 +452,13 @@ class Renderer:
                 "turn on Video wallpapers in Device Settings to see it."))
         if not static_ref and static_align in (0, 1, 2, 3, 4) and self.module == "muxlaunch":
             pass
+
+    def _render_image_overlay(self, p: QPainter, W: int, H: int) -> None:
+        overlay = self.r.overlay_image(self.module) if self._v("misc", "IMAGE_OVERLAY") else None
+        if overlay and not self._hidden("overlay"):
+            img = self._image(overlay, (W, H))
+            if img is not None:
+                p.drawImage(QRectF(0, 0, W, H), img)
 
     def _render_video(self, p: QPainter, ref: str, W: int, H: int) -> None:
         """First frame of a video wallpaper, or a placeholder while it loads or cannot be decoded."""
@@ -557,12 +579,8 @@ class Renderer:
                           v("network", "NETWORK_ACTIVE_ALPHA" if st.network else "NETWORK_NORMAL_ALPHA")))
         level = max(0, min(100, round(st.battery / 10) * 10))
         bname = f"capacity_charging_{level}" if st.charging else f"capacity_{level}"
-        if st.charging:
-            bcol, balpha = v("battery", "BATTERY_ACTIVE"), v("battery", "BATTERY_ACTIVE_ALPHA")
-        elif st.battery <= 20:
-            bcol, balpha = v("battery", "BATTERY_LOW"), v("battery", "BATTERY_LOW_ALPHA")
-        else:
-            bcol, balpha = v("battery", "BATTERY_NORMAL"), v("battery", "BATTERY_NORMAL_ALPHA")
+        bkey = "BATTERY_ACTIVE" if st.charging else "BATTERY_LOW" if st.battery <= 20 else "BATTERY_NORMAL"
+        bcol, balpha = v("battery", bkey), v("battery", f"{bkey}_ALPHA")
         if dev.show_battery:
             icons.append((bname, bcol, balpha))
         item_h = self.list_metrics(self.r.width, self.r.height, hh, 0)["item_h"]
@@ -606,13 +624,13 @@ class Renderer:
                           x=([KB("status", "PADDING_RIGHT", -1)] if align == 1 else
                              [KB("status", "PADDING_LEFT")] if align == 0 else []),
                           props=[("status", "ALIGN"), ("status", "PADDING_LEFT"), ("status", "PADDING_RIGHT"),
-                                 ("battery", "BATTERY_NORMAL"), ("network", "NETWORK_ACTIVE"),
+                                 ("battery", bkey), ("battery", f"{bkey}_ALPHA"), ("network", "NETWORK_ACTIVE"),
                                  ("network", "NETWORK_NORMAL"), ("glyph", "HEADER")],
                           asset_ref=imgs[-1][0] if imgs else None, asset_role="glyph",
                           asset_target=f"glyph/header/{icons[-1][0]}.png" if icons else "", group="header"))
 
     # ================================================================ footer
-    def _render_footer(self, p: QPainter, screen: Screen, W: int, H: int, fh: int) -> None:
+    def _render_footer(self, p: QPainter, hints: list[tuple[str, str]], W: int, H: int, fh: int) -> None:
         v = self._v
         rect = QRectF(0, H - fh, W, fh)
         self._add(Element("footer", "Footer", "footer", rect, h=[KB("footer", "FOOTER_HEIGHT")],
@@ -623,17 +641,18 @@ class Renderer:
             return
         p.save()
         p.setClipRect(rect, Qt.IntersectClip)
-        self._render_footer_content(p, screen, W, H, fh, rect)
+        self._render_footer_content(p, hints, W, H, fh, rect)
         p.restore()
 
-    def _render_footer_content(self, p: QPainter, screen: Screen, W: int, H: int, fh: int, rect: QRectF) -> None:
+    def _render_footer_content(self, p: QPainter, hints: list[tuple[str, str]], W: int, H: int, fh: int,
+                               rect: QRectF) -> None:
         v = self._v
         self._fill_bg(p, rect, 0, v("footer", "FOOTER_BACKGROUND"), v("footer", "FOOTER_BACKGROUND_ALPHA"))
         font = self._font("footer")
         spacing = v("navigation", "SPACING")
         target = self._glyph_target(self.opts.device.glyph_size_footer, "FOOTER", int(fh * 3 / 4))
         parts = []   # (kind, width, payload)
-        for glyph, text in screen.footer:
+        for glyph, text in hints:
             nav_key = f"NAV_{glyph.upper()}"
             galpha = v("navigation", f"{nav_key}_GLYPH_ALPHA", 255)
             ref = self.r.glyph_icon("footer", glyph)
@@ -682,7 +701,7 @@ class Renderer:
                                v("navigation", f"{nav_key}_TEXT_ALPHA", 255), align=1, mode="clip")
                 bounds = bounds.united(b)
             x += w + gap
-        first = screen.footer[0][0].upper() if screen.footer else "A"
+        first = hints[0][0].upper() if hints else "A"
         self._add(Element("footer.nav", "Navigation hints", "nav", bounds if not bounds.isNull() else rect,
                           props=[("navigation", "ALIGNMENT"), ("navigation", "SPACING"),
                                  ("navigation", f"NAV_{first}_GLYPH"), ("navigation", f"NAV_{first}_GLYPH_ALPHA"),
@@ -690,7 +709,7 @@ class Renderer:
                                  ("navigation", f"NAV_{first}_TEXT"), ("navigation", f"NAV_{first}_TEXT_ALPHA"),
                                  ("glyph", "FOOTER"), ("font", "FONT_FOOTER_PAD_TOP")],
                           asset_ref=parts[0][2][3] if parts else None, asset_role="glyph",
-                          asset_target=f"glyph/footer/{screen.footer[0][0]}.png" if screen.footer else "",
+                          asset_target=f"glyph/footer/{hints[0][0]}.png" if hints else "",
                           note="Footer hints are laid out by [navigation] ALIGNMENT; individual hints are not "
                                "positioned by the theme.", group="footer"))
 
@@ -1227,7 +1246,7 @@ class Renderer:
             rect = QRectF(x0, y0 + slot * m["panel"], m["width"], m["item_h"])
             # apply_size_to_content() skips rows with more than a label and a glyph: value rows
             # (INIT_VALUE_ITEM) and the paged section header (list_frame.c) stay full width
-            if fit and not it.value and it.kind != "section":
+            if fit and not (it.value or it.value_row) and it.kind != "section":
                 fw = min(m["width"], text_x + font.width(it.label) + v("font", "FONT_LIST_PAD_RIGHT"))
                 rect.setLeft({1: (W - fw) / 2 + pad_left, 2: W - fw - (max(pad_left, 10) if styled else 0)}.get(align, x0))
                 rect.setWidth(fw)
@@ -1465,6 +1484,96 @@ class Renderer:
                           v("bar", "BAR_PROGRESS_ACTIVE_BACKGROUND"), v("bar", "BAR_PROGRESS_ACTIVE_BACKGROUND_ALPHA"))
         p.restore()
 
+    # ================================================================ charging
+    def _render_charge(self, p: QPainter, nav: Navigator, W: int, H: int) -> None:
+        """muxcharge.c: a full-width panel, a quarter of the screen high, centred and moved by CHARGER_Y_POS. Its
+        three labels are a wrapping flex row, spaced evenly, 30 px apart at least and 15 px between lines."""
+        v = self._v
+        ph = H // 4
+        panel = QRectF(0, (H - ph) // 2 + v("charging", "CHARGER_Y_POS"), W, ph)
+        self._add(Element("charge", "Charging panel", "charge", panel, y=[KB("charging", "CHARGER_Y_POS")],
+                          props=[("charging", k) for k in ("CHARGER_BACKGROUND", "CHARGER_BACKGROUND_ALPHA",
+                                                           "CHARGER_TEXT", "CHARGER_TEXT_ALPHA", "CHARGER_Y_POS")],
+                          note="Shown only when the device is plugged in while switched off. The background colour "
+                               "also covers the whole screen, behind the wallpaper. While the device is on, charging "
+                               "only changes the battery icon: tick Charging in Device Settings to see that."))
+        if self._hidden("charge"):
+            return
+        self._fill_bg(p, panel, 0, v("charging", "CHARGER_BACKGROUND"), v("charging", "CHARGER_BACKGROUND_ALPHA"))
+        font = self._font(None)
+        volts = 3.4 + 0.8 * nav.status.battery / 100
+        lines: list[list[tuple[str, float]]] = [[]]
+        for text in (f"Capacity: {nav.status.battery}%", f"Voltage: {volts:.2f} V",
+                     "Press START button to continue booting..."):
+            w = font.width(text)
+            if lines[-1] and sum(x for _, x in lines[-1]) + 30 * len(lines[-1]) + w > W:
+                lines.append([])
+            lines[-1].append((text, w))
+        y = panel.top() + (ph - font.line_height * len(lines) - 15 * (len(lines) - 1)) / 2
+        p.save()
+        p.setClipRect(panel, Qt.IntersectClip)
+        for line in lines:
+            space = (W - sum(w for _, w in line) - 30 * (len(line) - 1)) / (len(line) + 1)
+            x = space
+            for text, w in line:
+                self._text(p, font, QRectF(x, y, w, font.line_height), text, v("charging", "CHARGER_TEXT"),
+                           v("charging", "CHARGER_TEXT_ALPHA"), mode="clip")
+                x += w + 30 + space
+            y += font.line_height + 15
+        p.restore()
+
+    # ================================================================ passcode
+    def _render_rollers(self, p: QPainter, nav: Navigator, W: int, H: int, hh: int, fh: int) -> None:
+        """ui_muxpass.c + theme.c apply_pass_theme(): six 80x320 rollers spaced evenly in the content area. Their
+        font is always the MustardOS one at a fixed size, never the theme's."""
+        from ..core.resolver import BUNDLED_FONT
+        v = self._v
+        align, pad = v("misc", "CONTENT_ALIGNMENT"), v("misc", "CONTENT_PADDING_LEFT")
+        left, right = {1: (pad * 2, 0), 2: (0, -pad)}.get(align, (pad, 0))
+        area = QRectF(0, hh + 2 + v("misc", "CONTENT_PADDING_TOP"), W, self.list_metrics(W, H, hh, fh)["content_h"])
+        room = W - left - right
+        rw, rh = 80, 320
+        digits = nav.screen.items
+        per_line = max(1, min(len(digits), int(room // rw)))
+        n_lines = -(-len(digits) // per_line)
+        top = area.top() + (area.height() - n_lines * rh - 2 * (n_lines - 1)) / 2
+        px = 48 if W >= 1280 else 32
+        font = self.cache.font(BUNDLED_FONT.read_bytes() if BUNDLED_FONT.exists() else None, BUNDLED_FONT.name, px)
+        pitch = font.line_height + 24
+        for i, digit in enumerate(digits):
+            line, col = divmod(i, per_line)
+            in_line = min(per_line, len(digits) - line * per_line)
+            gap = (room - in_line * rw) / (in_line + 1)
+            rect = QRectF(left + gap + col * (rw + gap), top + line * (rh + 2), rw, rh)
+            focused = i == nav.index
+            sel = "ROLL_SELECT_" if focused else "ROLL_"
+            keys = ["ROLL_TEXT", "ROLL_TEXT_ALPHA", "ROLL_SELECT_TEXT", "ROLL_SELECT_TEXT_ALPHA", f"{sel}BACKGROUND",
+                    f"{sel}BACKGROUND_ALPHA", f"{sel}RADIUS"]
+            if focused:
+                keys += ["ROLL_BORDER_COLOUR", "ROLL_BORDER_ALPHA", "ROLL_BORDER_RADIUS"]
+            self._add(Element(f"roller.{i}", f"Passcode digit {i + 1}", "roller", rect,
+                              props=[("roll", k) for k in keys],
+                              note="Size, position and font are fixed by MustardOS; the theme sets colours and "
+                                   "corner radii."))
+            if self._hidden(f"roller.{i}"):
+                continue
+            p.save()
+            p.setClipRect(area, Qt.IntersectClip)
+            band = QRectF(rect.left(), rect.center().y() - pitch / 2, rw, pitch)
+            self._fill_bg(p, band, v("roll", f"{sel}RADIUS"), v("roll", f"{sel}BACKGROUND"),
+                          v("roll", f"{sel}BACKGROUND_ALPHA"))
+            if focused:                                 # a 2 px outline, 5 px outside the roller
+                radius = min(v("roll", "ROLL_BORDER_RADIUS"), rw / 2 + 5) + 2
+                self._border(p, rect.adjusted(-7, -7, 7, 7), radius, 2, v("roll", "ROLL_BORDER_COLOUR"),
+                             v("roll", "ROLL_BORDER_ALPHA"))
+            p.setClipRect(rect, Qt.IntersectClip)
+            value = ROLLER_VALUES.index(digit.value)
+            for off in range(-3, 4):
+                key = "ROLL_TEXT" if off else "ROLL_SELECT_TEXT"
+                self._text(p, font, band.translated(0, off * pitch), ROLLER_VALUES[(value + off) % len(ROLLER_VALUES)],
+                           v("roll", key), v("roll", f"{key}_ALPHA"), align=2, mode="clip")
+            p.restore()
+
     # ================================================================ on-screen keyboard
     def _render_keyboard(self, p: QPainter, nav: Navigator, W: int, H: int) -> None:
         """osk.c init_osk() + ui_<screen>.c entry panel: dimmed screen, a column (centred, 5 px apart) of the text
@@ -1496,17 +1605,20 @@ class Renderer:
         self._fill_bg(p, matrix, radius, v("keyboard", "OSK_BACKGROUND"), v("keyboard", "OSK_BACKGROUND_ALPHA"))
         self._border(p, matrix, radius, 2, v("keyboard", "OSK_BORDER"), v("keyboard", "OSK_BORDER_ALPHA"))
         inner = matrix.adjusted(2 + 10, 2 + 10, -(2 + 5), -(2 + 5))
-        gap, rows = 10, len(KEYBOARD_ROWS)
+        layout = KEYBOARDS[ov.layout]
+        gap, rows = 10, len(layout)
         rh = (inner.height() - gap * (rows - 1)) / rows
         ir = v("keyboard", "OSK_ITEM_RADIUS", 3)
         index = 0
-        for r, keys in enumerate(KEYBOARD_ROWS):
-            units = [KEYBOARD_WIDTHS.get((r, c), 1) for c in range(len(keys))]
+        ov.key_rects = []
+        for r, keys in enumerate(layout):
+            units = [1 if ov.layout == "hex" else KEYBOARD_WIDTHS.get((r, c), 1) for c in range(len(keys))]
             unit_w = (inner.width() - gap * (len(keys) - 1)) / sum(units)
             x = inner.left()
             y = inner.top() + r * (rh + gap)
             for c, key in enumerate(keys):
                 kr = QRectF(x, y, unit_w * units[c], rh)
+                ov.key_rects.append(kr)
                 focus = index == ov.selected
                 sfx = "_FOCUS" if focus else ""
                 sa = v("keyboard", f"OSK_ITEM_SHADOW_ALPHA{sfx}", 255 if not focus else 96)
