@@ -26,6 +26,13 @@ def _cache(tmp_path, monkeypatch):
     QSettings(str(tmp_path / "settings.ini"), QSettings.IniFormat).setValue("workspace", '"advanced"')
 
 
+@pytest.fixture(autouse=True)
+def _answer_questions(monkeypatch):
+    """A question box would wait for a click forever: answer with its main button."""
+    from mustard_studio.ui import ask
+    monkeypatch.setattr(ask, "confirm", lambda *a, **k: True)
+
+
 @pytest.fixture
 def grid_dir(tmp_path):
     d = tmp_path / "grid"
