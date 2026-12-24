@@ -121,7 +121,7 @@ success, and resolution plans live in memory until committed. Saving an archive 
 ## Interface conventions
 
 - **Colours** come from `theme_colours` tokens. Widgets use `set_tone(widget, "warning")` (a dynamic property
-  styled by the generated stylesheet), so dark/light switches restyle them without per-widget code.
+  styled by the generated stylesheet), so a switch of the interface theme restyles them without per-widget code.
 - **Icons** come from `icons.ACTION_ICONS` (by action object name) and a few named constants for context
   menus; `missing_action_icons()` is checked by the test suite.
 - **Sizing.** Numeric fields are content-sized (`widgets.compact()`; the QSpinBox size hint follows its real

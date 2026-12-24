@@ -21,5 +21,5 @@ a = Analysis(
 )
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="MustardOSThemeStudio", console=False,
-          icon=None, upx=False)
+          icon="resources/app-icon.ico", upx=False)
 coll = COLLECT(exe, a.binaries, a.zipfiles, a.datas, name="MustardOSThemeStudio", upx=False)

@@ -165,7 +165,8 @@ Each dialog is one undo step.
 - ✅ Properties Inspector: compact X/Y and W/H grid (one row when wide), compact buttons
 - ✅ Mouse wheel never changes unfocused number fields, drop-downs or sliders; the panel scrolls instead
 - ✅ Scheme Editor splitter correct on first show; side panels resize freely and are restored
-- ✅ Muted steel-blue accent with consistent hover, pressed, selected, checked and focus states; dark and light
+- ✅ Interface themes Dark MuOS (default, the start screen's mustard on near-black), Dark Blue, Light and System,
+  with consistent hover, pressed, selected, checked and focus states
 - ✅ Icons for toolbar actions, main menu and context-menu commands and file types, from one registry
 - ✅ Toolbar: Manage Resolutions and Manage Alternatives replace Generate Preview Image (now in the Project menu)
 - ✅ Fixed: a pending INI-editor live sync could re-apply old text right after Undo

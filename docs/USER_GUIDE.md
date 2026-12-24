@@ -38,6 +38,8 @@ you left them, when you create or open a theme.
 - **Mouse wheel.** Scrolling over a panel always scrolls the panel. Number fields, drop-downs and sliders only
   react to the wheel after you click into them (or tab to them), so values are never changed by accident.
 - **Bottom docks.** The INI Editor and Validation.
+- **Interface theme.** *View → Interface Theme*, or Preferences: Dark MuOS (the default, in the start screen's
+  colours), Dark Blue, Light or System. It only changes the program, never your theme or its preview.
 - **Status bar.** Mouse position, the selected element with its position (X, Y) and size (W, H), validation counts
   and the modified state. Long operations show a message, a compact progress bar and
   (when it is safe) a cancel button at the bottom right.
