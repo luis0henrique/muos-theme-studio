@@ -167,7 +167,6 @@ class PropertyPanel(QTreeWidget):
         hdr.sectionResized.connect(lambda *_a: self._place_editors())
         self.setHorizontalScrollMode(QTreeWidget.ScrollPerPixel)
         self.keys: list[tuple[str, str]] = []
-        self.explicit_target: str | None = None    # write all edits to this file when set
         self._rows: dict[tuple[str, str], QTreeWidgetItem] = {}
         self._names: dict[tuple[str, str], str] = {}
         self.filter_text = ""
@@ -409,6 +408,8 @@ class PropertyPanel(QTreeWidget):
         self._hover = None
         if old is not None:
             self._drop(old)
+        if self.ctl.resolver is None:        # no project open: nothing to edit
+            return
         if ident is not None and not (self._active and self._active.ident == ident):
             self._hover = self._make_editor(ident)
             self._refresh_row(ident)
@@ -589,8 +590,6 @@ class PropertyPanel(QTreeWidget):
 
     # ------------------------------------------------------------------ edits
     def _target(self, sec: str, key: str) -> str:
-        if self.explicit_target:
-            return self.explicit_target
         return self.ctl.target_for(sec, key)
 
     def _edited(self, sec: str, key: str, text: str, merge_key: str = "") -> None:
